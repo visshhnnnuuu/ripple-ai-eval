@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "../database.js";
 import { requireAuth } from "../middleware/auth.js";
-import { aiConfigured } from "../chatbot.js";
+import { aiConfigured, aiProviderLabel } from "../chatbot.js";
 
 export const dashboardRouter = Router();
 dashboardRouter.use(requireAuth);
@@ -55,6 +55,7 @@ dashboardRouter.get("/stats", (req, res) => {
       tier2,
       conversations: conversationCount,
       provider_configured: aiConfigured(),
+      provider_label: aiProviderLabel(),
       judge_calls_avoided: aiConfigured() && total ? Math.round(((total - tier2) / total) * 100) : 0,
     },
     trends,

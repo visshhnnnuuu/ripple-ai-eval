@@ -46,7 +46,7 @@ export default function SettingsView({ data, user, onSaved, onLogout }: Props) {
 
   return <div className="settings-page">
     <section className="page-heading">
-      <div><span className="section-kicker">WORKSPACE CONTROL</span><h1>Settings</h1><p>Configure escalation, alerts, and your local runtime.</p></div>
+      <div><span className="section-kicker">WORKSPACE CONTROL</span><h1>Settings</h1><p>Configure escalation and inspect the active runtime provider.</p></div>
     </section>
     <div className="settings-layout">
       <section className="settings-section">
@@ -82,7 +82,7 @@ export default function SettingsView({ data, user, onSaved, onLogout }: Props) {
             <div><Database size={17} /><span><strong>Database</strong><small>{data?.runtime.database || "SQLite · local file"}</small></span><i className="status-ok"><Check size={13} /></i></div>
             <div><KeyRound size={17} /><span><strong>Chat / Tier 2 provider</strong><small>{data?.runtime.model || "Checking configuration…"}</small></span><i className={data?.runtime.aiConfigured ? "status-ok" : "status-local"}>{data?.runtime.aiConfigured ? <Check size={13} /> : "LOCAL"}</i></div>
           </div>
-          {!data?.runtime.aiConfigured && <p className="runtime-note">The product works fully in local mode. Set OPENAI_API_KEY and OPENAI_MODEL on the server for open-ended AI answers and Tier 2 judging. Provider calls leave your server.</p>}
+          {data?.runtime.aiConfigured ? <p className="runtime-note">{data.runtime.model.startsWith("Manus AI") ? "The built-in Manus AI service is active. Chat prompts and extracted document text are sent to this service and use project credits. Uploaded image bytes stay in private app storage and are not sent to the managed text model." : `The external provider ${data.runtime.model} is active. Prompts and extracted document text are sent to that provider; attached image bytes are transmitted too, and image interpretation requires a vision-capable model.`}</p> : <p className="runtime-note">{data?.runtime.providerMode === "local" ? "AI_PROVIDER=local intentionally disables model requests. Tier 1, SQLite history, and source-grounded local replies remain available." : `No provider is active for AI_PROVIDER=${data?.runtime.providerMode || "auto"}. In Manus-hosted WebDev, choose auto or manus to use built-in AI when credentials are present; on self-hosted installs, configure OPENAI_API_KEY and OPENAI_MODEL on the server.`}</p>}
         </section>
         <section className="account-panel">
           <span className="section-kicker">LOCAL ACCOUNT</span>

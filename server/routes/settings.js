@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "../database.js";
 import { requireAuth } from "../middleware/auth.js";
-import { aiConfigured } from "../chatbot.js";
+import { aiConfigured, aiProviderLabel, aiProviderMode } from "../chatbot.js";
 
 export const settingsRouter = Router();
 settingsRouter.use(requireAuth);
@@ -13,7 +13,8 @@ settingsRouter.get("/", (req, res) => {
     settings,
     runtime: {
       aiConfigured: aiConfigured(),
-      model: aiConfigured() ? process.env.OPENAI_MODEL : "Local rule engine",
+      model: aiProviderLabel(),
+      providerMode: aiProviderMode(),
       database: "SQLite · local file",
       tier1: "Active",
     },

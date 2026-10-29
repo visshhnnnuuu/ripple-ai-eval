@@ -1,6 +1,6 @@
 # RIPPLE — AI Evaluation & Observability Platform
 
-RIPPLE is a private workspace for checking AI answers against evidence, understanding why an answer was flagged, and controlling how often a larger judge model is called. Without an AI provider, chat uses a local FAQ and source-sentence fallback with local checks; a configured OpenAI-compatible provider enables open-ended answers and optional Tier 2 review. Tier 1 is a transparent lexical/rule-based screen, not semantic proof.
+RIPPLE is a private workspace for checking AI answers against evidence, understanding why an answer was flagged, and controlling how often a larger judge model is called. Manus-hosted WebDev uses built-in Manus AI for open-ended answers and optional Tier 2 review when managed runtime credentials are present; no separate model-provider key is required. Self-hosted installs use a local FAQ/source-sentence fallback unless an OpenAI-compatible provider is configured. Tier 1 is a transparent lexical/rule-based screen, not semantic proof.
 
 ## What is included
 
@@ -65,9 +65,11 @@ DEV_PASSWORD_RESET_LINKS=false
 
 Also set a unique, randomly generated `JWT_SECRET` and `SEED_DEMO=false`; production startup rejects short/placeholder session secrets and refuses to seed the demo user. Add and verify your sender domain in Resend. Forgot-password responses intentionally do not reveal whether an account exists. If email delivery is not configured, the recovery page explicitly asks the user to contact an administrator instead of implying that a reset message was sent. Reset tokens are stored as hashes, expire after one hour, and work once. For a local test without email, set `DEV_PASSWORD_RESET_LINKS=true` in the untracked `.env`; the API returns an opaque test link for both known and unknown addresses. Never enable this setting in production.
 
-## AI provider (optional)
+## AI provider and data flow
 
-RIPPLE remains useful without a provider: local fallback answers, Tier 1 checks, sessions, and the dashboard continue to work. To enable open-ended AI responses and Tier 2 judging, add the following to the server `.env`:
+With `AI_PROVIDER=auto` (the default) or `manus`, Manus-hosted WebDev uses its built-in Manus AI service when managed runtime credentials are present. You do not set or expose these managed values. Open-ended chat and Tier 2 review use the project's Manus credit balance. `AI_PROVIDER=local` disables all model calls; `AI_PROVIDER=openai` explicitly selects the configured external provider. Chat prompts and extracted document text are sent server-side to the selected AI service when used.
+
+On a self-hosted Windows install, Manus service credentials are not supplied. The app remains useful in local-only mode; to enable open-ended answers, Tier 2 judging, and image interpretation, configure an OpenAI-compatible provider in the server `.env`:
 
 ```dotenv
 OPENAI_API_KEY=your-server-side-key
@@ -75,7 +77,7 @@ OPENAI_MODEL=your-available-model
 OPENAI_BASE_URL=https://api.openai.com/v1
 ```
 
-`OPENAI_BASE_URL` may point to an OpenAI-compatible endpoint. Keys are only read on the server and are never exposed to the browser. Provider use may incur charges; configured text and image evidence will be sent to that provider when used. A vision-capable model is required to inspect image attachments.
+`OPENAI_BASE_URL` may point to an OpenAI-compatible endpoint. `AI_PROVIDER` accepts `auto` (default: managed Manus first, then external), `manus`, `openai`, or `local`. On a Manus-hosted app, setting `AI_PROVIDER=openai` explicitly opts into the external provider and lets a vision-capable model inspect images; otherwise local image bytes remain in private app storage and are not sent to the managed text model. Keys are only read on the server and are never exposed to the browser. Provider use may incur charges; extracted source text is sent to the active provider when used. If no provider is available or `AI_PROVIDER=local`, the app uses the local evidence reader.
 
 ## Attachments and privacy
 
@@ -119,6 +121,8 @@ server/
   evaluator.js             Tier 1 checks and cascade decision
   adaptive.js              Per-account Tier 1/Tier 2 agreement calibration
   documents.js             Upload validation and PDF/PPTX/DOCX/text extraction
+  documents.js             Upload validation and PDF/PPTX/DOCX/text extraction
+  _core/llm.js             Managed server-side LLM calls and model catalog
   chatbot.js               Local responses and optional AI/Tier 2 calls
   middleware/auth.js       JWT verification and secure session cookies
   routes/                  Authentication, chat, dashboard, settings, and agent APIs
@@ -134,7 +138,7 @@ public/
 ## Useful commands
 
 ```sh
-npm run dev       # Frontend + backend with hot reload
+  npm run dev       # Frontend + backend (Vite HMR)
 npm run check     # TypeScript validation
 npm run build     # Production frontend build
 npm start         # Production server

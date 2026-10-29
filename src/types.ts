@@ -25,7 +25,7 @@ export type DashboardData = {
   stats: {
     total: number; average_score: number; faithfulness: number; relevance: number; safety: number;
     confidence: number; tier2: number; flagged: number; languages: number; conversations: number; avg_latency_ms: number;
-    judge_calls_avoided: number; provider_configured: boolean;
+    judge_calls_avoided: number; provider_configured: boolean; provider_label: string;
   };
   trends: { date: string; score: number; evaluations: number; escalations: number }[];
   languagePerformance: { language: string; evaluations: number; score: number }[];
@@ -35,6 +35,6 @@ export type DashboardData = {
 };
 export type RuntimeSettings = {
   settings: { escalation_threshold: number; auto_escalate: number; adaptive_threshold: number; alert_threshold: number };
-  runtime: { aiConfigured: boolean; model: string; database: string; tier1: string };
+  runtime: { aiConfigured: boolean; model: string; providerMode: "auto" | "manus" | "openai" | "local"; database: string; tier1: string };
 };
 export type View = "chat" | "dashboard" | "evaluations" | "settings";
