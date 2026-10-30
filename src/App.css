@@ -28,7 +28,7 @@
 .auth-proof > div { display: grid; gap: 4px; }
 .auth-proof strong { font-family: "JetBrains Mono", monospace; font-size: 22px; font-weight: 500; }
 .auth-proof span { color: var(--muted-text); font-family: "JetBrains Mono", monospace; font-size: 9px; letter-spacing: 0.1em; }
-.auth-form-side { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(36px, 6vw, 88px) 24px; }
+.auth-form-side { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(36px, 6vw, 88px) 24px; background-color: #0a0000; }
 .auth-form-wrap { width: min(440px, 100%); margin: auto; }
 .mobile-auth-brand { display: none; }
 .form-heading { margin-bottom: 30px; }
