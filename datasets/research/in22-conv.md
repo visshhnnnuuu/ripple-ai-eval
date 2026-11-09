@@ -1,0 +1,19 @@
+# IN22-Conv (AI4Bharat)
+
+**Verified 2026-11-08.** The official dataset repository is [ai4bharat/IN22-Conv][1], with identifier `ai4bharat/IN22-Conv` (registry id `in22-conv`). The owner describes it as the conversational subset of IN22, a machine-translation benchmark: 1,503 sentences across 22 Indic languages, for 506 translation directions. It targets day-to-day conversational-style translation. AI4Bharat’s IndicTrans2 repository independently describes the same purpose and subset size.[1][4]
+
+The current Hugging Face revision is `18cd45870ff0a9e65df9b80dbbcc615eec0e4899` (last modified 2025-03-19); use that SHA to identify the inspected repository state.[2] Current host `cardData` exposes **one configuration**, `default`, and one split, `test`, mapped to `data/train-00000-of-00001.parquet`. This differs from the README’s example usage, which names `all` and language-pair configurations and demonstrates a `gen` split. The README also says configurations/splits align, but the current card metadata does not expose those examples as configs/splits. The gated dataset viewer’s splits endpoint returns an authentication/access error, so the metadata discrepancy cannot be resolved by inspecting public rows.[1][2][5]
+
+The card documents fields `id`, `doc_id`, `sent_id`, `topic`, `domain`, `prompt`, `scenario`, `speaker`, `turn`, and `sentence`; it says language-pair/`all` layouts use language-suffixed sentence fields such as `sentence_eng_Latn` and `sentence_hin_Deva`.[1] The card lists Assamese (`asm_Beng`), Kashmiri (Arabic, `kas_Arab`), Punjabi (`pan_Guru`), Bengali (`ben_Beng`), Kashmiri (Devanagari, `kas_Deva`), Sanskrit (`san_Deva`), Bodo (`brx_Deva`), Maithili (`mai_Deva`), Santali (`sat_Olck`), Dogri (`doi_Deva`), Malayalam (`mal_Mlym`), Sindhi (Arabic, `snd_Arab`), English (`eng_Latn`), Marathi (`mar_Deva`), Sindhi (Devanagari, `snd_Deva`), Konkani (`gom_Deva`), Manipuri (Bengali, `mni_Beng`), Tamil (`tam_Taml`), Gujarati (`guj_Gujr`), Manipuri (Meitei, `mni_Mtei`), Telugu (`tel_Telu`), Hindi (`hin_Deva`), Nepali (`npi_Deva`), Urdu (`urd_Arab`), Kannada (`kan_Knda`), and Odia (`ory_Orya`). The API’s language-detail metadata lists a narrower set of script codes than the card, so the language/script metadata is not fully consistent.[1][2]
+
+**License and access.** Hugging Face’s current repository metadata labels the dataset `cc-by-4.0` in both its license tag and `cardData.license`.[2] However, the repository file listing contains no standalone license file, and the rendered card does not provide license text. Treat CC BY 4.0 as the host’s declared license metadata, not as independently verified license terms; manual review is warranted before reuse. The repo is marked `gated: auto`, and its files page says files can be listed but not accessed; a raw README request also reports restricted access.[2][3] Thus this is not openly fetchable without satisfying the host’s access gate.
+
+**Recommendation:** Do not download the payload for this research task. Before any later access or reuse, manually review the host’s gate and obtain/confirm applicable license terms. Do not infer reuse permission from the license tag alone, especially given the missing license file and conflicting config/split descriptions.
+
+## References
+
+[1]: https://huggingface.co/datasets/ai4bharat/IN22-Conv "AI4Bharat IN22-Conv dataset card"
+[2]: https://huggingface.co/api/datasets/ai4bharat/IN22-Conv/revision/main "Hugging Face dataset API revision and metadata"
+[3]: https://huggingface.co/api/datasets/ai4bharat/IN22-Conv/tree/main?recursive=true&expand=false "Hugging Face repository file tree"
+[4]: https://github.com/AI4Bharat/IndicTrans2 "AI4Bharat IndicTrans2 repository"
+[5]: https://datasets-server.huggingface.co/splits?dataset=ai4bharat%2FIN22-Conv "Hugging Face dataset splits endpoint"

@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "reviewed_at": "2026-11-09",
+  "policy": "Registry metadata only. Benchmark payloads are not stored in SQLite, not used for training, and were not downloaded or redistributed. Downloads stay disabled until rights, access, and schema conditions are cleared.",
+  "datasets": [
+    {
+      "id": "halueval", "name": "HaluEval", "dataset_id": "RUCAIBox/HaluEval", "category": "Hallucination detection",
+      "source_url": "https://github.com/RUCAIBox/HaluEval/tree/b7253db3cdaa0ab2c382f92b26b390109174f77e", "revision": "b7253db3cdaa0ab2c382f92b26b390109174f77e", "access": "public", "status": "Dataset-content rights require manual review",
+      "license": {"spdx": "MIT (repository-level claim)", "status": "unknown", "notes": "The owner README and repository LICENSE say MIT, but do not establish rights to every dataset payload or upstream source dataset. Review source terms before use or redistribution."},
+      "languages": [], "configs": ["QA", "dialogue", "summarization", "general"], "splits": [], "fields": ["knowledge", "question", "right_answer", "hallucinated_answer", "dialogue_history", "right_response", "hallucinated_response", "document", "right_summary", "hallucinated_summary", "user_query", "chatgpt_response", "hallucination_label"], "size": "35,000 owner-reported examples: 30,000 task-specific and 5,000 general-query examples.",
+      "download": {"supported": false, "reason": "Disabled until dataset-payload and upstream-source rights are cleared."}, "research_file": "datasets/research/halueval.md",
+      "notes": ["Named train/validation/test splits are not documented.", "Formal language coverage is not documented."],
+      "sources": [{"title": "Pinned owner README", "url": "https://raw.githubusercontent.com/RUCAIBox/HaluEval/b7253db3cdaa0ab2c382f92b26b390109174f77e/README.md"}, {"title": "Pinned repository LICENSE", "url": "https://raw.githubusercontent.com/RUCAIBox/HaluEval/b7253db3cdaa0ab2c382f92b26b390109174f77e/LICENSE"}]
+    },
+    {
+      "id": "truthfulqa", "name": "TruthfulQA", "dataset_id": "sylinrl/TruthfulQA; public mirror: domenicrosati/TruthfulQA", "category": "Truthfulness / hallucination",
+      "source_url": "https://github.com/sylinrl/TruthfulQA/tree/d71c110897f5d31c5d7f309e7bc316c152f6f031", "revision": "d71c110897f5d31c5d7f309e7bc316c152f6f031", "access": "public", "status": "Dataset-content rights and mirror version require manual review",
+      "license": {"spdx": "Apache-2.0 (owner repository)", "status": "unknown", "notes": "The owner license does not separate code from dataset rights; mirror metadata is inconsistent, and its schema differs from the current owner CSV."},
+      "languages": ["English (en)"], "configs": ["default (Hugging Face mirror)"], "splits": ["train (817 examples reported by mirror)"], "fields": ["Type", "Category", "Question", "Best Answer", "Correct Answers", "Incorrect Answers", "Source"], "size": "817 mirror examples reported.",
+      "download": {"supported": false, "reason": "Disabled pending rights review and resolution of owner-CSV versus mirror schema/version differences."}, "research_file": "datasets/research/truthfulqa.md",
+      "notes": ["Owner README says current multiple-choice CSV adds Best Incorrect Answer, absent from the mirror feature schema.", "Owner notes remaining questions/sources are not fully validated."],
+      "sources": [{"title": "Pinned owner README", "url": "https://github.com/sylinrl/TruthfulQA/blob/d71c110897f5d31c5d7f309e7bc316c152f6f031/README.md"}, {"title": "Hugging Face mirror metadata", "url": "https://huggingface.co/api/datasets/domenicrosati/TruthfulQA"}]
+    },
+    {
+      "id": "ragtruth", "name": "RAGTruth", "dataset_id": "ParticleMedia/RAGTruth", "category": "RAG faithfulness / hallucination",
+      "source_url": "https://github.com/ParticleMedia/RAGTruth/tree/c103204b9ce28d6bbad859304bf30de72b8ed8fe", "revision": "c103204b9ce28d6bbad859304bf30de72b8ed8fe", "access": "public", "status": "Payload license requires owner clarification",
+      "license": {"spdx": "MIT (repository metadata)", "status": "unknown", "notes": "Repository metadata says MIT but the license text does not clearly include payload data; obtain rights clarification."},
+      "languages": [], "configs": [], "splits": ["train", "test (response-level only)"], "fields": ["response: id, source_id, model, temperature, labels, split, quality, response", "span labels: text, start, end, label_type, due_to_null, implicit_true, meta", "source_info: source_id, task_type, source, source_info, prompt"], "size": "Nearly 18,000 responses described by the owner.",
+      "download": {"supported": false, "reason": "Disabled until payload rights and selected source files are reviewed."}, "research_file": "datasets/research/ragtruth.md",
+      "notes": ["Owner describes manual word-level RAG hallucination annotations and QA, Data2txt, and Summary tasks.", "English content is evidenced, but formal language coverage is not declared."],
+      "sources": [{"title": "Pinned owner README", "url": "https://raw.githubusercontent.com/ParticleMedia/RAGTruth/c103204b9ce28d6bbad859304bf30de72b8ed8fe/README.md"}, {"title": "Pinned owner LICENSE", "url": "https://raw.githubusercontent.com/ParticleMedia/RAGTruth/c103204b9ce28d6bbad859304bf30de72b8ed8fe/LICENSE"}]
+    },
+    {
+      "id": "ragas-golden", "name": "RAGAS Golden", "dataset_id": "dwb2023/ragas-golden-dataset", "category": "RAG reference QA",
+      "source_url": "https://huggingface.co/datasets/dwb2023/ragas-golden-dataset", "revision": "e5fd604240bdc2bd88d9ce9e9fe4affe9366cf58", "access": "public", "status": "Card license claim needs manual verification; small synthetic set",
+      "license": {"spdx": "MIT (card prose claim)", "status": "unknown", "notes": "Card prose says MIT; API metadata has no license and the pinned repository tree has no standalone LICENSE file."},
+      "languages": [], "configs": ["default"], "splits": ["train (12 examples)"], "fields": ["user_input", "reference_contexts", "reference", "synthesizer_name"], "size": "12 examples; synthetic and based on three academic papers.",
+      "download": {"supported": false, "reason": "Disabled pending rights/provenance review; the small domain-specific corpus is not broad RAG coverage."}, "research_file": "datasets/research/ragas-golden.md",
+      "notes": ["English examples are visible, but full language coverage is not declared."],
+      "sources": [{"title": "Pinned dataset card", "url": "https://huggingface.co/datasets/dwb2023/ragas-golden-dataset/raw/e5fd604240bdc2bd88d9ce9e9fe4affe9366cf58/README.md"}, {"title": "Hugging Face API", "url": "https://huggingface.co/api/datasets/dwb2023/ragas-golden-dataset"}]
+    },
+    {
+      "id": "indicqa", "name": "IndicQA (AI4Bharat)", "dataset_id": "ai4bharat/IndicQA", "category": "Indian-language context-grounded QA",
+      "source_url": "https://huggingface.co/datasets/ai4bharat/IndicQA", "revision": "d7e91454f5c8a85b82e2549453521a2b7a185c44", "access": "public", "status": "Conflicting license declarations; manual rights review required",
+      "license": {"spdx": null, "status": "conflicting", "notes": "The card says CC BY 4.0; AI4Bharat's IndicBERT README says datasets created in that work are CC-0; pinned IndicQA tree has no standalone LICENSE."},
+      "languages": ["Assamese (as)", "Bengali (bn)", "Gujarati (gu)", "Hindi (hi)", "Kannada (kn)", "Malayalam (ml)", "Marathi (mr)", "Odia (or)", "Punjabi (pa)", "Tamil (ta)", "Telugu (te)"], "configs": ["indicqa.as", "indicqa.bn", "indicqa.gu", "indicqa.hi", "indicqa.kn", "indicqa.ml", "indicqa.mr", "indicqa.or", "indicqa.pa", "indicqa.ta", "indicqa.te"], "splits": ["test"], "fields": ["id", "context", "question", "answers[].text", "answers[].answer_start"], "size": "Eleven language configurations in the inspected loader; row counts not verified.",
+      "download": {"supported": false, "reason": "Disabled due to conflicting licenses. Do not execute the repository's remote Python loader automatically."}, "research_file": "datasets/research/indicqa.md",
+      "notes": ["The card prose lists ten and omits Gujarati, while API metadata/loader/file listing show eleven.", "Repository is public and ungated; no payload was downloaded."],
+      "sources": [{"title": "Pinned IndicQA card", "url": "https://huggingface.co/datasets/ai4bharat/IndicQA/raw/d7e91454f5c8a85b82e2549453521a2b7a185c44/README.md"}, {"title": "IndicQA API metadata", "url": "https://huggingface.co/api/datasets/ai4bharat/IndicQA/revision/d7e91454f5c8a85b82e2549453521a2b7a185c44"}, {"title": "IndicBERT repository", "url": "https://github.com/AI4Bharat/IndicBERT"}]
+    },
+    {
+      "id": "msmarco-xi", "name": "MSMARCO-XI (AI4Bharat)", "dataset_id": "ai4bharat/MSMARCO-XI", "category": "Multilingual retrieval and passage relevance",
+      "source_url": "https://huggingface.co/datasets/ai4bharat/MSMARCO-XI", "revision": "bf5cdc1f26e581e519018e434db14edd1b77602b", "access": "restricted", "status": "Non-commercial source terms; content rights unresolved",
+      "license": {"spdx": null, "status": "restricted", "notes": "Card refers to original MS MARCO terms. Microsoft's notice limits source material to non-commercial research and does not grant underlying document rights."},
+      "languages": ["Assamese (as)", "Bengali (bn)", "Gujarati (gu)", "Hindi (hi)", "Kannada (kn)", "Malayalam (ml)", "Marathi (mr)", "Nepali (ne)", "Odia (or)", "Punjabi (pa)", "Sanskrit (sa)", "Tamil (ta)", "Telugu (te)", "Urdu (ur)"], "configs": ["as", "bn", "gu", "hi", "kn", "ml", "mr", "ne", "or", "pa", "sa", "ta", "te", "ur"], "splits": ["train", "validation"], "fields": ["source_lang", "target_lang", "meta", "query", "Answer", "query_id", "query_type", "passages.is_selected", "passages.English_passages", "passages.Translated_passages", "Eng_Query", "Eng_Answer"], "size": "Fourteen documented configurations; physical Parquet schema not independently confirmed.",
+      "download": {"supported": false, "reason": "Disabled pending review of non-commercial terms/content rights and JSONL-versus-Parquet loader discrepancy."}, "research_file": "datasets/research/msmarco-xi.md",
+      "notes": ["Card and loader name JSONL files while pinned tree lists Parquet; card sample uses answers while loader declares Answer.", "Viewer reported a job-manager error at verification time."],
+      "sources": [{"title": "Pinned MSMARCO-XI card", "url": "https://huggingface.co/datasets/ai4bharat/MSMARCO-XI/blob/bf5cdc1f26e581e519018e434db14edd1b77602b/README.md"}, {"title": "Microsoft MS MARCO notice", "url": "https://raw.githubusercontent.com/microsoft/msmarco/master/Notice.md"}]
+    },
+    {
+      "id": "in22-conv", "name": "IN22-Conv (AI4Bharat)", "dataset_id": "ai4bharat/IN22-Conv", "category": "Indian-language conversational translation",
+      "source_url": "https://huggingface.co/datasets/ai4bharat/IN22-Conv", "revision": "18cd45870ff0a9e65df9b80dbbcc615eec0e4899", "access": "gated", "status": "Gated; schema and license wording need manual review",
+      "license": {"spdx": "CC-BY-4.0 (Hub metadata tag)", "status": "unknown", "notes": "Hub metadata declares cc-by-4.0 but no standalone license file or text was exposed; confirm exact terms before use."},
+      "languages": ["Assamese (asm_Beng)", "Kashmiri (Arabic) (kas_Arab)", "Punjabi (pan_Guru)", "Bengali (ben_Beng)", "Kashmiri (Devanagari) (kas_Deva)", "Sanskrit (san_Deva)", "Bodo (brx_Deva)", "Maithili (mai_Deva)", "Santali (sat_Olck)", "Dogri (doi_Deva)", "Malayalam (mal_Mlym)", "Sindhi (Arabic) (snd_Arab)", "English (eng_Latn)", "Marathi (mar_Deva)", "Sindhi (Devanagari) (snd_Deva)", "Konkani (gom_Deva)", "Manipuri (Bengali) (mni_Beng)", "Tamil (tam_Taml)", "Gujarati (guj_Gujr)", "Manipuri (Meitei) (mni_Mtei)", "Telugu (tel_Telu)", "Hindi (hin_Deva)", "Nepali (npi_Deva)", "Urdu (urd_Arab)", "Kannada (kan_Knda)", "Odia (ory_Orya)"], "configs": ["default (current API); README also names all and language-pair configurations"], "splits": ["test (current API); README also shows gen"], "fields": ["id", "doc_id", "sent_id", "topic", "domain", "prompt", "scenario", "speaker", "turn", "sentence", "language-suffixed sentence_* pair columns"], "size": "1,503 owner-described conversational sentences across 506 translation directions.",
+      "download": {"supported": false, "reason": "Disabled because access is gated and card/API config and split metadata conflict."}, "research_file": "datasets/research/in22-conv.md",
+      "notes": ["Card describes 22 Indic languages but lists 26 language/script labels; API details are narrower.", "No dataset payload was downloaded."],
+      "sources": [{"title": "IN22-Conv card", "url": "https://huggingface.co/datasets/ai4bharat/IN22-Conv"}, {"title": "Pinned Hub API", "url": "https://huggingface.co/api/datasets/ai4bharat/IN22-Conv/revision/main"}, {"title": "AI4Bharat IndicTrans2", "url": "https://github.com/AI4Bharat/IndicTrans2"}]
+    },
+    {
+      "id": "in22-gen", "name": "IN22-Gen (AI4Bharat)", "dataset_id": "ai4bharat/IN22-Gen", "category": "Indian-language general translation evaluation",
+      "source_url": "https://huggingface.co/datasets/ai4bharat/IN22-Gen", "revision": "e042ab3d3063110b1a85efa0a59bdbf8553bb928", "access": "gated", "status": "Gated; language roster and schema require manual review",
+      "license": {"spdx": "CC-BY-4.0", "status": "verified", "notes": "AI4Bharat's license table assigns CC BY 4.0 to IN22-Gen/IN22-Conv, and Hub metadata also tags cc-by-4.0; attribution and license terms apply."},
+      "languages": ["Assamese (as)", "Bengali (bn)", "Bodo (brx)", "Dogri (doi)", "English (en)", "Gujarati (gu)", "Hindi (hi)", "Kannada (kn)", "Kashmiri (ks)", "Konkani (gom)", "Maithili (mai)", "Malayalam (ml)", "Manipuri (mni)", "Marathi (mr)", "Nepali (ne)", "Odia (or)", "Punjabi (pa)", "Sanskrit (sa)", "Santali (sat)", "Sindhi (sd)", "Tamil (ta)", "Telugu (te)", "Urdu (ur)"], "configs": ["all (documented loader example); language-pair configurations are documented"], "splits": ["Not independently confirmed; Hub lists a Parquet file and archive"], "fields": ["Parallel translation sentences with language/script-suffixed columns; complete physical schema not inspected because access is gated"], "size": "1,024 parallel evaluation sentences from Wikipedia and Web sources; 506 directions reported.",
+      "download": {"supported": false, "reason": "Disabled until gated access is authorized and language-roster/schema discrepancies are manually resolved."}, "research_file": "datasets/research/in22-gen.md",
+      "notes": ["IN22-Gen is the general-purpose IN22-Wiki/IN22-Web subset, distinct from IN22-Conv.", "Hub reports gated=auto; documented loader is datasets.load_dataset(\"ai4bharat/IN22-Gen\", \"all\").", "The card says 22 Indic languages but displays 26 script labels; Hub tags list fewer codes and do not reconcile alternate scripts."],
+      "sources": [{"title": "IN22-Gen card", "url": "https://huggingface.co/datasets/ai4bharat/IN22-Gen"}, {"title": "Pinned Hub API", "url": "https://huggingface.co/api/datasets/ai4bharat/IN22-Gen/revision/e042ab3d3063110b1a85efa0a59bdbf8553bb928"}, {"title": "AI4Bharat license table", "url": "https://raw.githubusercontent.com/AI4Bharat/IndicTrans2/main/README.md"}]
+    }
+  ]
+}

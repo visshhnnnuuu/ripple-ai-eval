@@ -1,0 +1,23 @@
+{
+  "id": "in22-conv",
+  "name": "IN22-Conv",
+  "dataset_identifier": "ai4bharat/IN22-Conv",
+  "official_source_url": "https://huggingface.co/datasets/ai4bharat/IN22-Conv",
+  "repository_revision": "18cd45870ff0a9e65df9b80dbbcc615eec0e4899",
+  "license_status": "Hub metadata declares CC-BY-4.0 but no license text or standalone license file was exposed; manual review required.",
+  "license_evidence_url": "https://huggingface.co/api/datasets/ai4bharat/IN22-Conv/revision/main",
+  "access_status": "gated=auto; file listing is visible but payload and public splits endpoint require authorized access.",
+  "languages": ["Assamese (asm_Beng)", "Kashmiri (Arabic) (kas_Arab)", "Punjabi (pan_Guru)", "Bengali (ben_Beng)", "Kashmiri (Devanagari) (kas_Deva)", "Sanskrit (san_Deva)", "Bodo (brx_Deva)", "Maithili (mai_Deva)", "Santali (sat_Olck)", "Dogri (doi_Deva)", "Malayalam (mal_Mlym)", "Sindhi (Arabic) (snd_Arab)", "English (eng_Latn)", "Marathi (mar_Deva)", "Sindhi (Devanagari) (snd_Deva)", "Konkani (gom_Deva)", "Manipuri (Bengali) (mni_Beng)", "Tamil (tam_Taml)", "Gujarati (guj_Gujr)", "Manipuri (Meitei) (mni_Mtei)", "Telugu (tel_Telu)", "Hindi (hin_Deva)", "Nepali (npi_Deva)", "Urdu (urd_Arab)", "Kannada (kan_Knda)", "Odia (ory_Orya)"],
+  "verified_fields_and_splits": ["Current API cardData exposes config default and split test, mapped to data/train-00000-of-00001.parquet.", "README examples name all/language-pair configurations and gen split; the mismatch remains unresolved.", "Fields documented: id, doc_id, sent_id, topic, domain, prompt, scenario, speaker, turn, sentence, with language-suffixed sentence columns for pair/all layouts."],
+  "download_recommendation": "Do not download until the user has authorized the Hub gate and manually reviewed the exact license and conflicting configuration/split metadata.",
+  "material_cautions": ["Card says 22 Indic languages but lists 26 language/script labels; API language details are narrower.", "No standalone license file was present in the exposed tree.", "The public splits endpoint returns an authentication/access error."],
+  "sources": [
+    {"title": "IN22-Conv dataset card", "url": "https://huggingface.co/datasets/ai4bharat/IN22-Conv", "supports": "Purpose, count, language list, documented fields and README usage examples."},
+    {"title": "Hugging Face revision API", "url": "https://huggingface.co/api/datasets/ai4bharat/IN22-Conv/revision/main", "supports": "Revision, gate, license tag, current config/split metadata and file list."},
+    {"title": "Hugging Face repository tree", "url": "https://huggingface.co/api/datasets/ai4bharat/IN22-Conv/tree/main?recursive=true&expand=false", "supports": "Visible file paths and absence of a standalone license file."},
+    {"title": "AI4Bharat IndicTrans2", "url": "https://github.com/AI4Bharat/IndicTrans2", "supports": "Owner-maintained corroboration of purpose and sentence count."},
+    {"title": "Hugging Face splits endpoint", "url": "https://datasets-server.huggingface.co/splits?dataset=ai4bharat%2FIN22-Conv", "supports": "Gated-data access error for public splits metadata."}
+  ],
+  "research_file": "datasets/research/in22-conv.md",
+  "verified_on": "2026-11-08"
+}

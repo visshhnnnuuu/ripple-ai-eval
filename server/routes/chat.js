@@ -6,10 +6,11 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { db } from "../database.js";
 import { requireAuth } from "../middleware/auth.js";
-import { evaluateTier1, shouldEscalate } from "../evaluator.js";
+import { detectLanguage, detectLanguageCode, evaluateTier1, shouldEscalate } from "../evaluator.js";
 import { generateChatResponse, judgeWithTier2, aiConfigured } from "../chatbot.js";
 import { extractDocument, upload, MAX_SESSION_SOURCE_CHARS } from "../documents.js";
 import { adaptEscalationThreshold } from "../adaptive.js";
+import { summarizeDrift } from "../drift.js";
 
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
@@ -25,28 +26,98 @@ function ownedSession(id, userId) {
   return db.prepare("SELECT * FROM sessions WHERE id = ? AND user_id = ?").get(id, userId);
 }
 
-function saveEvaluation(messageId, userId, evaluation, sourceContext, tier1Evaluation) {
+function parseStringArray(value) {
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseSourceLinks(value) {
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === "string" && typeof item.filename === "string")
+      .map(({ id, filename }) => ({ id, filename, url: `/api/chat/documents/${encodeURIComponent(id)}/content` })) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveEvaluation(messageId, userId, evaluation, sourceContext, tier1Evaluation, sourceDocumentIds, sourceDocumentLinks) {
   const id = randomUUID();
+  const evaluationLatencyMs = Number.isFinite(evaluation.latencyMs) ? evaluation.latencyMs : null;
   db.prepare(`INSERT INTO evaluations
-    (id, message_id, user_id, faithfulness, relevance, safety, overall, confidence, tier, tier1_overall, tier1_confidence, disagreement, language, explanation, mismatch, source_context, flags, latency_ms)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(id, messageId, userId, evaluation.faithfulness, evaluation.relevance, evaluation.safety, evaluation.overall, evaluation.confidence, evaluation.tier, tier1Evaluation.overall, tier1Evaluation.confidence, evaluation.tier === 2 ? Math.abs(tier1Evaluation.overall - evaluation.overall) : null, evaluation.language, evaluation.explanation, evaluation.mismatch, sourceContext, JSON.stringify(evaluation.flags), evaluation.latencyMs);
+    (id, message_id, user_id, faithfulness, relevance, safety, overall, confidence, tier,
+     tier1_overall, tier1_confidence, disagreement, tier1_score, eval_cost_estimate,
+     judge_prompt_tokens, judge_completion_tokens, judge_model_name, judge_provider, judge_latency_ms,
+     judge_attempted, language, language_code, source_document_id, source_document_ids, source_document_links,
+     explanation, mismatch, source_context, flags, latency_ms, evaluation_latency_ms)
+    VALUES (@id, @messageId, @userId, @faithfulness, @relevance, @safety, @overall, @confidence, @tier,
+     @tier1Overall, @tier1Confidence, @disagreement, @tier1Score, @evalCostEstimate,
+     @judgePromptTokens, @judgeCompletionTokens, @judgeModelName, @judgeProvider, @judgeLatencyMs,
+     @judgeAttempted, @language, @languageCode, @sourceDocumentId, @sourceDocumentIds, @sourceDocumentLinks,
+     @explanation, @mismatch, @sourceContext, @flags, @latencyMs, @evaluationLatencyMs)`)
+    .run({
+      id, messageId, userId, faithfulness: evaluation.faithfulness, relevance: evaluation.relevance,
+      safety: evaluation.safety, overall: evaluation.overall, confidence: evaluation.confidence, tier: evaluation.tier,
+      tier1Overall: tier1Evaluation.overall, tier1Confidence: tier1Evaluation.confidence,
+      disagreement: evaluation.tier === 2 ? Math.abs(tier1Evaluation.overall - evaluation.overall) : null,
+      tier1Score: tier1Evaluation.overall,
+      evalCostEstimate: evaluation.tier2Attempted ? evaluation.judgeCostEstimate ?? null : 0,
+      judgePromptTokens: evaluation.judgePromptTokens ?? null,
+      judgeCompletionTokens: evaluation.judgeCompletionTokens ?? null,
+      judgeModelName: evaluation.judgeModelName ?? null,
+      judgeProvider: evaluation.judgeProvider ?? null,
+      judgeLatencyMs: evaluation.judgeLatencyMs ?? null,
+      judgeAttempted: evaluation.tier2Attempted ? 1 : 0,
+      language: evaluation.language,
+      languageCode: evaluation.languageCode || tier1Evaluation.languageCode || detectLanguageCode(evaluation.language),
+      sourceDocumentId: sourceDocumentIds[0] || null,
+      sourceDocumentIds: JSON.stringify(sourceDocumentIds),
+      sourceDocumentLinks: JSON.stringify(sourceDocumentLinks),
+      explanation: evaluation.explanation, mismatch: evaluation.mismatch, sourceContext,
+      flags: JSON.stringify(evaluation.flags), latencyMs: evaluationLatencyMs ?? 0, evaluationLatencyMs,
+    });
   return db.prepare("SELECT * FROM evaluations WHERE id = ?").get(id);
 }
 
 function listDocuments(sessionId, userId) {
-  return db.prepare(`SELECT id, session_id, filename, mime_type, size_bytes, text_length, storage_path, created_at
+  return db.prepare(`SELECT id, session_id, filename, mime_type, size_bytes, text_length, language, language_code, storage_path, created_at
     FROM source_documents WHERE session_id = ? AND user_id = ? ORDER BY created_at ASC`).all(sessionId, userId).map((row) => ({
     id: row.id,
     session_id: row.session_id,
     filename: row.filename,
+    source_url: `/api/chat/documents/${encodeURIComponent(row.id)}/content`,
     mime_type: row.mime_type,
     size_bytes: row.size_bytes,
     text_length: row.text_length,
+    language: row.language,
+    language_code: row.language_code,
     kind: row.storage_path ? "image" : "document",
     created_at: row.created_at,
     ...(row.storage_path ? { preview_url: `/api/chat/documents/${row.id}/content` } : {}),
   }));
+}
+
+function persistQualityDropAlert(userId, alertThreshold) {
+  const current = db.prepare(`SELECT overall FROM evaluations WHERE user_id = ?
+    AND julianday(created_at) >= julianday('now', '-7 days') ORDER BY created_at DESC`).all(userId).map((row) => Number(row.overall));
+  const previous = db.prepare(`SELECT overall FROM evaluations WHERE user_id = ?
+    AND julianday(created_at) >= julianday('now', '-14 days')
+    AND julianday(created_at) < julianday('now', '-7 days') ORDER BY created_at DESC`).all(userId).map((row) => Number(row.overall));
+  const drift = summarizeDrift(previous, current);
+  if (drift.status !== "alert") return;
+  const alreadyRecorded = db.prepare(`SELECT id FROM drift_alerts WHERE user_id = ? AND metric = 'overall'
+    AND date(created_at) = date('now') LIMIT 1`).get(userId);
+  if (alreadyRecorded) return;
+  const flaggedCount = current.filter((score) => score < alertThreshold).length;
+  db.prepare(`INSERT INTO drift_alerts
+    (id, user_id, metric, baseline_value, current_value, drop_percentage, window_start, flagged_response_count, notified_via)
+    VALUES (?, ?, 'overall', ?, ?, ?, ?, ?, 'dashboard')`)
+    .run(randomUUID(), userId, drift.baseline_score, drift.current_score, drift.drop_percentage,
+      new Date(Date.now() - 7 * 86400000).toISOString(), flaggedCount);
 }
 
 function sourceContextFor(session, userId) {
@@ -105,37 +176,83 @@ chatRouter.post("/sessions", (req, res) => {
 chatRouter.get("/sessions/:id", (req, res) => {
   const session = ownedSession(req.params.id, req.user.id);
   if (!session) return res.status(404).json({ error: "Conversation not found." });
+  const sourceDocuments = listDocuments(session.id, req.user.id);
+  const sourceDocumentById = new Map(sourceDocuments.map((document) => [document.id, document]));
   const rows = db.prepare(`
     SELECT m.*, e.id AS evaluation_id, e.faithfulness, e.relevance, e.safety, e.overall,
-      e.confidence, e.tier, e.language, e.explanation, e.mismatch, e.flags, e.latency_ms,
+      e.confidence, e.tier, e.language AS evaluation_language, e.language_code AS evaluation_language_code,
+      e.explanation, e.mismatch, e.flags, e.evaluation_latency_ms,
+      e.tier1_score, e.eval_cost_estimate, e.judge_prompt_tokens, e.judge_completion_tokens,
+      e.judge_model_name, e.judge_provider, e.judge_latency_ms, e.judge_attempted,
+      e.source_document_id AS evaluation_source_document_id,
+      e.source_document_ids AS evaluation_source_document_ids,
+      e.source_document_links AS evaluation_source_document_links,
       e.created_at AS evaluated_at, e.source_context AS evaluation_context
     FROM messages m LEFT JOIN evaluations e ON e.message_id = m.id
     WHERE m.session_id = ? ORDER BY m.created_at ASC, m.rowid ASC
   `).all(session.id);
-  const messages = rows.map((row) => ({
-    id: row.id,
-    role: row.role,
-    content: row.content,
-    provider: row.provider,
-    token_count: row.token_count,
-    created_at: row.created_at,
-    evaluation: row.evaluation_id ? {
-      id: row.evaluation_id,
-      faithfulness: row.faithfulness,
-      relevance: row.relevance,
-      safety: row.safety,
-      overall: row.overall,
-      confidence: row.confidence,
-      tier: row.tier,
+  const messages = rows.map((row) => {
+    const sourceIds = parseStringArray(row.evaluation_source_document_ids);
+    const sourceLinks = parseSourceLinks(row.evaluation_source_document_links);
+    return {
+      id: row.id,
+      role: row.role,
+      content: row.content,
+      provider: row.provider,
+      token_count: row.token_count,
       language: row.language,
-      explanation: row.explanation,
-      mismatch: row.mismatch,
-      context: row.evaluation_context || session.context || "",
-      flags: JSON.parse(row.flags || "[]"),
+      language_code: row.language_code,
+      attempted_provider: row.attempted_provider,
+      attempted_model_name: row.attempted_model_name,
+      prompt_tokens: row.prompt_tokens,
+      completion_tokens: row.completion_tokens,
       latency_ms: row.latency_ms,
-      created_at: row.evaluated_at,
-    } : null,
-  }));
+      model_name: row.model_name,
+      cost_estimate: row.cost_estimate,
+      source_document_id: row.source_document_id,
+      source_document_ids: parseStringArray(row.source_document_ids),
+      source_document_links: parseSourceLinks(row.source_document_links),
+      created_at: row.created_at,
+      evaluation: row.evaluation_id ? {
+        id: row.evaluation_id,
+        faithfulness: row.faithfulness,
+        relevance: row.relevance,
+        safety: row.safety,
+        overall: row.overall,
+        confidence: row.confidence,
+        tier: row.tier,
+        language: row.evaluation_language,
+        language_code: row.evaluation_language_code,
+        explanation: row.explanation,
+        mismatch: row.mismatch,
+        context: row.evaluation_context || session.context || "",
+        flags: JSON.parse(row.flags || "[]"),
+        latency_ms: row.evaluation_latency_ms,
+        evaluation_latency_ms: row.evaluation_latency_ms,
+        tier1_score: row.tier1_score,
+        eval_cost_estimate: row.eval_cost_estimate,
+        judge_attempted: Boolean(row.judge_attempted),
+        judge_prompt_tokens: row.judge_prompt_tokens,
+        judge_completion_tokens: row.judge_completion_tokens,
+        judge_model_name: row.judge_model_name,
+        judge_provider: row.judge_provider,
+        judge_latency_ms: row.judge_latency_ms,
+        response_provider: row.provider,
+        response_model_name: row.model_name,
+        response_attempted_provider: row.attempted_provider,
+        response_attempted_model_name: row.attempted_model_name,
+        response_prompt_tokens: row.prompt_tokens,
+        response_completion_tokens: row.completion_tokens,
+        response_latency_ms: row.latency_ms,
+        response_cost_estimate: row.cost_estimate,
+        source_document_id: row.evaluation_source_document_id,
+        source_document_ids: sourceIds,
+        source_document_links: sourceLinks,
+        source_documents: sourceLinks.length ? sourceLinks : sourceIds.map((id) => sourceDocumentById.get(id)).filter(Boolean).map(({ id, filename }) => ({ id, filename, url: `/api/chat/documents/${encodeURIComponent(id)}/content` })),
+        created_at: row.evaluated_at,
+      } : null,
+    };
+  });
   res.json({ session, messages });
 });
 
@@ -205,9 +322,14 @@ chatRouter.post("/sessions/:id/documents", upload.single("file"), async (req, re
     }
 
     db.prepare(`INSERT INTO source_documents
-      (id, session_id, user_id, filename, mime_type, size_bytes, extracted_text, text_length, storage_path)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, session.id, req.user.id, filename, extracted.mimeType, req.file.size, extracted.text, extracted.text.length, storagePath);
+      (id, session_id, user_id, filename, mime_type, size_bytes, extracted_text, text_length,
+       title, content, language, language_code, uploaded_at, storage_path)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, session.id, req.user.id, filename, extracted.mimeType, req.file.size, extracted.text, extracted.text.length,
+        filename.replace(/\.[^.]+$/, "") || filename, extracted.text,
+        extracted.text ? detectLanguage(extracted.text) : "und",
+        extracted.text ? detectLanguageCode(extracted.text) : null,
+        new Date().toISOString(), storagePath);
     const document = listDocuments(session.id, req.user.id).find((item) => item.id === id);
     res.status(201).json({ document, truncated: extracted.truncated, message: extracted.kind === "image" ? "Image added to this conversation." : "Text extracted and added as source evidence." });
   } catch (error) {
@@ -227,12 +349,18 @@ chatRouter.delete("/sessions/:id/documents/:documentId", (req, res) => {
 });
 
 chatRouter.get("/documents/:documentId/content", (req, res) => {
-  const document = db.prepare("SELECT filename, mime_type, storage_path FROM source_documents WHERE id = ? AND user_id = ?").get(req.params.documentId, req.user.id);
-  if (!document?.storage_path) return res.status(404).json({ error: "Image not found." });
+  const document = db.prepare("SELECT filename, mime_type, storage_path, extracted_text FROM source_documents WHERE id = ? AND user_id = ?")
+    .get(req.params.documentId, req.user.id);
+  if (!document) return res.status(404).json({ error: "Source file not found." });
+  const safeFilename = path.basename(document.filename).replace(/[\"\r\n]/g, "_");
+  if (!document.storage_path) {
+    res.type("text/plain; charset=utf-8").setHeader("Content-Disposition", `inline; filename="${safeFilename}"`);
+    return res.send(document.extracted_text || "");
+  }
   const userDirectory = path.resolve(uploadsRoot, req.user.id);
   const fullPath = path.resolve(userDirectory, document.storage_path);
   if (path.dirname(fullPath) !== userDirectory || !fs.existsSync(fullPath)) return res.status(404).json({ error: "Image not found." });
-  res.type(document.mime_type).setHeader("Content-Disposition", "inline");
+  res.type(document.mime_type).setHeader("Content-Disposition", `inline; filename="${safeFilename}"`);
   res.sendFile(fullPath);
 });
 
@@ -245,20 +373,38 @@ chatRouter.post("/sessions/:id/messages", async (req, res) => {
   const message = parsed.data.message;
   const history = db.prepare("SELECT role, content FROM messages WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 8").all(session.id).reverse();
   const userMessageId = randomUUID();
-  db.prepare("INSERT INTO messages (id, session_id, user_id, role, content, token_count) VALUES (?, ?, ?, 'user', ?, ?)")
-    .run(userMessageId, session.id, req.user.id, message, Math.ceil(message.length / 4));
+  const questionLanguage = detectLanguage(message);
+  const questionLanguageCode = detectLanguageCode(message);
+  db.prepare(`INSERT INTO messages (id, session_id, user_id, role, content, token_count, language, language_code)
+    VALUES (?, ?, ?, 'user', ?, ?, ?, ?)`)
+    .run(userMessageId, session.id, req.user.id, message, Math.ceil(message.length / 4), questionLanguage, questionLanguageCode);
 
   const context = sourceContextFor(session, req.user.id);
   const images = imageInputsFor(session.id, req.user.id);
+  const sourceDocumentLinks = listDocuments(session.id, req.user.id).map(({ id, filename, source_url }) => ({ id, filename, url: source_url }));
+  const sourceDocumentIds = sourceDocumentLinks.map((source) => source.id);
+  const generationStarted = performance.now();
   const reply = await generateChatResponse({ message, context, history, images });
+  const responseLatencyMs = Math.max(1, Math.round(performance.now() - generationStarted));
   const assistantMessageId = randomUUID();
-  db.prepare("INSERT INTO messages (id, session_id, user_id, role, content, token_count, provider) VALUES (?, ?, ?, 'assistant', ?, ?, ?)")
-    .run(assistantMessageId, session.id, req.user.id, reply.content, reply.tokenCount, reply.provider);
+  const answerLanguage = detectLanguage(`${message} ${reply.content}`);
+  const answerLanguageCode = detectLanguageCode(`${message} ${reply.content}`);
+  db.prepare(`INSERT INTO messages
+    (id, session_id, user_id, role, content, token_count, provider, language, language_code,
+     prompt_tokens, completion_tokens, latency_ms, model_name, cost_estimate,
+     attempted_provider, attempted_model_name, source_document_id, source_document_ids, source_document_links)
+    VALUES (?, ?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(assistantMessageId, session.id, req.user.id, reply.content, reply.tokenCount, reply.provider,
+      answerLanguage, answerLanguageCode, reply.promptTokens, reply.completionTokens, responseLatencyMs,
+      reply.modelName, reply.costEstimate, reply.attemptedProvider || null, reply.attemptedModelName || null,
+      sourceDocumentIds[0] || null, JSON.stringify(sourceDocumentIds), JSON.stringify(sourceDocumentLinks));
 
   const tier1Evaluation = evaluateTier1({ question: message, answer: reply.content, context });
   let evaluation = tier1Evaluation;
   const settings = db.prepare("SELECT * FROM settings WHERE user_id = ?").get(req.user.id);
-  if (shouldEscalate(evaluation, settings)) {
+  const cascadeConfig = db.prepare("SELECT low_threshold, high_threshold FROM cascade_config WHERE user_id = ?").get(req.user.id)
+    || { low_threshold: 0.35, high_threshold: 0.75 };
+  if (shouldEscalate(evaluation, settings, cascadeConfig)) {
     if (aiConfigured()) {
       evaluation = await judgeWithTier2({ question: message, answer: reply.content, context, tier1: evaluation });
     } else {
@@ -268,13 +414,47 @@ chatRouter.post("/sessions/:id/messages", async (req, res) => {
         explanation: `${evaluation.explanation} Confidence is below the escalation threshold; configure a Tier 2 provider for a second review.`,
       };
     }
+  } else if (settings?.auto_escalate && evaluation.overall <= cascadeConfig.low_threshold) {
+    evaluation = {
+      ...evaluation,
+      flags: [...evaluation.flags, "Tier 1 score below low-quality boundary"],
+      explanation: `${evaluation.explanation} The Tier 1 trust score is at or below the low boundary (${Number(cascadeConfig.low_threshold).toFixed(2)}), so this response is flagged without an additional judge call.`,
+    };
   }
-  const savedEvaluation = { ...saveEvaluation(assistantMessageId, req.user.id, evaluation, context, tier1Evaluation), flags: evaluation.flags, context };
+  const savedEvaluation = {
+    ...saveEvaluation(assistantMessageId, req.user.id, evaluation, context, tier1Evaluation, sourceDocumentIds, sourceDocumentLinks),
+    flags: evaluation.flags,
+    context,
+    response_provider: reply.provider,
+    response_model_name: reply.modelName,
+    response_attempted_provider: reply.attemptedProvider || null,
+    response_attempted_model_name: reply.attemptedModelName || null,
+    response_prompt_tokens: reply.promptTokens,
+    response_completion_tokens: reply.completionTokens,
+    response_latency_ms: responseLatencyMs,
+    response_cost_estimate: reply.costEstimate,
+    source_document_ids: sourceDocumentIds,
+    source_document_links: sourceDocumentLinks,
+    source_documents: sourceDocumentLinks,
+  };
   if (evaluation.tier === 2) adaptEscalationThreshold(req.user.id);
+  persistQualityDropAlert(req.user.id, settings.alert_threshold);
   db.prepare("UPDATE sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(session.id);
 
   res.status(201).json({
-    userMessage: { id: userMessageId, role: "user", content: message, created_at: new Date().toISOString(), evaluation: null },
-    assistantMessage: { id: assistantMessageId, role: "assistant", content: reply.content, provider: reply.provider, token_count: reply.tokenCount, created_at: new Date().toISOString(), evaluation: savedEvaluation },
+    userMessage: { id: userMessageId, role: "user", content: message, language: questionLanguage, language_code: questionLanguageCode, created_at: new Date().toISOString(), evaluation: null },
+    assistantMessage: {
+      id: assistantMessageId, role: "assistant", content: reply.content, provider: reply.provider,
+      token_count: reply.tokenCount, prompt_tokens: reply.promptTokens, completion_tokens: reply.completionTokens,
+      latency_ms: responseLatencyMs, model_name: reply.modelName, cost_estimate: reply.costEstimate,
+      attempted_provider: reply.attemptedProvider || null, attempted_model_name: reply.attemptedModelName || null,
+      source_document_ids: sourceDocumentIds, source_document_links: sourceDocumentLinks,
+      language: answerLanguage, language_code: answerLanguageCode,
+      created_at: new Date().toISOString(), evaluation: savedEvaluation,
+    },
   });
 });
+
+// End of authenticated chat route handlers.
+
+// End of authenticated chat route handlers.

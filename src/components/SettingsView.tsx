@@ -12,7 +12,8 @@ type Props = {
 };
 
 export default function SettingsView({ data, user, onSaved, onLogout }: Props) {
-  const [threshold, setThreshold] = useState(0.72);
+  const [lowThreshold, setLowThreshold] = useState(0.35);
+  const [highThreshold, setHighThreshold] = useState(0.75);
   const [alertThreshold, setAlertThreshold] = useState(0.7);
   const [autoEscalate, setAutoEscalate] = useState(true);
   const [adaptiveThreshold, setAdaptiveThreshold] = useState(true);
@@ -20,7 +21,8 @@ export default function SettingsView({ data, user, onSaved, onLogout }: Props) {
 
   useEffect(() => {
     if (!data) return;
-    setThreshold(data.settings.escalation_threshold);
+    setLowThreshold(data.cascade?.low_threshold ?? 0.35);
+    setHighThreshold(data.cascade?.high_threshold ?? 0.75);
     setAlertThreshold(data.settings.alert_threshold);
     setAutoEscalate(Boolean(data.settings.auto_escalate));
     setAdaptiveThreshold(Boolean(data.settings.adaptive_threshold));
@@ -29,13 +31,14 @@ export default function SettingsView({ data, user, onSaved, onLogout }: Props) {
   async function save() {
     setSaving(true);
     try {
-      const result = await patch<{ settings: RuntimeSettings["settings"] }>("/settings", {
-        escalation_threshold: threshold,
+      const result = await patch<RuntimeSettings>("/settings", {
+        low_threshold: lowThreshold,
+        high_threshold: highThreshold,
         alert_threshold: alertThreshold,
         auto_escalate: autoEscalate,
         adaptive_threshold: adaptiveThreshold,
       });
-      if (data) onSaved({ ...data, settings: result.settings });
+      onSaved(result);
       toast.success("Evaluation settings saved");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save settings");
@@ -44,31 +47,41 @@ export default function SettingsView({ data, user, onSaved, onLogout }: Props) {
     }
   }
 
+  const bandWidth = Math.max(0, highThreshold - lowThreshold);
+  const agreementPercent = data?.cascade ? `${Math.round(data.cascade.agreement_rate * 100)}%` : "Not calibrated";
+
   return <div className="settings-page">
     <section className="page-heading">
-      <div><span className="section-kicker">WORKSPACE CONTROL</span><h1>Settings</h1><p>Configure escalation and inspect the active runtime provider.</p></div>
+      <div><span className="section-kicker">WORKSPACE CONTROL</span><h1>Settings</h1><p>Configure the trust cascade and inspect the active runtime provider.</p></div>
     </section>
     <div className="settings-layout">
       <section className="settings-section">
-        <header><div><span className="section-kicker">TRUST CASCADE</span><h2>Evaluation policy</h2><p>Lower confidence scores trigger deeper review when automatic escalation is enabled.</p></div><ShieldCheck size={22} /></header>
+        <header><div><span className="section-kicker">TRUST CASCADE</span><h2>Evaluation policy</h2><p>Clear low/high score boundaries keep the fast local pass and deeper judge in balance.</p></div><ShieldCheck size={22} /></header>
         <div className="setting-row">
-          <div><strong>Automatic Tier 2 escalation</strong><p>Use your configured AI judge for uncertain responses.</p></div>
+          <div><strong>Automatic Tier 2 escalation</strong><p>Send uncertain responses to your configured AI judge.</p></div>
           <button type="button" className={`toggle ${autoEscalate ? "on" : ""}`} role="switch" aria-label="Automatic Tier 2 escalation" aria-checked={autoEscalate} onClick={() => setAutoEscalate(!autoEscalate)}><span /></button>
         </div>
         <div className="setting-row">
-          <div><strong>Adaptive threshold</strong><p>Learn from recent Tier 1/Tier 2 score agreement to balance review coverage and judge cost.</p></div>
+          <div><strong>Adaptive threshold band</strong><p>Learn from recent Tier 1/Tier 2 score agreement to adjust how many responses receive a second review.</p></div>
           <button type="button" className={`toggle ${adaptiveThreshold ? "on" : ""}`} role="switch" aria-label="Adaptive escalation threshold" aria-checked={adaptiveThreshold} onClick={() => setAdaptiveThreshold(!adaptiveThreshold)}><span /></button>
         </div>
-        <p className="form-hint">Calibration uses the latest 12 completed Tier 2 comparisons and starts after at least five. Frequent score disagreements increase review coverage; sustained agreement gradually reduces unnecessary judge calls. Adjustments are small and stay within 0.30–0.95.</p>
+        <p className="form-hint">Scores at or below the low boundary are treated as low-quality without a judge call; scores at or above the high boundary pass Tier 1. Scores between them are uncertain and escalate when automatic review is on. After at least five Tier 2 comparisons, calibration uses up to the latest {data?.cascade?.window_size ?? 100}; it widens the band on disagreement and narrows it on sustained agreement. Current Tier 1/Tier 2 agreement: {agreementPercent}.</p>
         <div className="range-setting">
-          <div><label htmlFor="escalation">Escalation threshold</label><output>{threshold.toFixed(2)}</output></div>
-          <p>Responses with confidence below this value are escalated. Current threshold can adapt automatically while calibration is on.</p>
-          <input id="escalation" type="range" min="0.3" max="0.95" step="0.01" value={threshold} onChange={(event) => setThreshold(Number(event.target.value))} />
-          <div className="range-labels"><span>0.30 · FEWER CALLS</span><span>0.95 · MORE REVIEW</span></div>
+          <div><label htmlFor="low-threshold">Low-quality boundary</label><output>{lowThreshold.toFixed(2)}</output></div>
+          <p>Below this trust score, Tier 1 flags a poor answer without paying for a second opinion.</p>
+          <input id="low-threshold" type="range" min="0.30" max={Math.min(0.85, highThreshold - 0.10)} step="0.01" value={lowThreshold} onChange={(event) => setLowThreshold(Math.min(Number(event.target.value), highThreshold - 0.10))} />
+          <div className="range-labels"><span>0.30 · NARROWER BAND</span><span>{Math.min(0.85, highThreshold - 0.10).toFixed(2)} · WIDER BAND</span></div>
+        </div>
+        <div className="range-setting">
+          <div><label htmlFor="high-threshold">Reliable-answer boundary</label><output>{highThreshold.toFixed(2)}</output></div>
+          <p>Above this trust score, the local evaluator accepts the result without a judge call.</p>
+          <input id="high-threshold" type="range" min={Math.max(0.4, lowThreshold + 0.10)} max="0.95" step="0.01" value={highThreshold} onChange={(event) => setHighThreshold(Math.max(Number(event.target.value), lowThreshold + 0.10))} />
+          <div className="range-labels"><span>{Math.max(0.4, lowThreshold + 0.10).toFixed(2)} · NARROWER BAND</span><span>0.95 · WIDER BAND</span></div>
+          <small className="band-width">Uncertain band width <strong>{bandWidth.toFixed(2)}</strong></small>
         </div>
         <div className="range-setting">
           <div><label htmlFor="alert">Flagging threshold</label><output>{alertThreshold.toFixed(2)}</output></div>
-          <p>Responses below this trust score are marked for review.</p>
+          <p>Responses below this trust score are marked for review in the dashboard.</p>
           <input id="alert" type="range" min="0.3" max="0.95" step="0.01" value={alertThreshold} onChange={(event) => setAlertThreshold(Number(event.target.value))} />
           <div className="range-labels"><span>0.30 · PERMISSIVE</span><span>0.95 · STRICT</span></div>
         </div>

@@ -9,11 +9,23 @@ RIPPLE is a private workspace for checking AI answers against evidence, understa
 - **Persistent chat history:** create, reopen, and delete conversations; review saved questions, answers, provider labels, scores, timestamps, explanations, and evidence snapshots.
 - **Document and media sources:** attach PDF, PPTX, DOCX, TXT, Markdown, CSV, PNG, JPG/JPEG, or WEBP files from a chat. Extracted text and private images are available as conversation evidence.
 - **Two-tier evaluation:** a fast local Tier 1 heuristic checks source overlap, relevance, numeric consistency, repetition, and safety signals. Uncertain results can be sent to a configured Tier 2 LLM judge.
-- **Adaptive threshold:** each Tier 2 evaluation is stored beside its Tier 1 baseline. After at least five comparisons, a per-user calibrator evaluates the latest twelve and nudges the escalation threshold upward when disagreement is high or downward when agreement remains strong.
+- **Adaptive threshold:** the per-user trust band starts at 0.35/0.75. Confidently poor or good Tier 1 results avoid a judge call; only uncertain scores are escalated. After at least five Tier 2 comparisons, calibration uses up to the latest 100 by default, widening the band on disagreement and narrowing it on sustained agreement.
 - **Explainability:** trust, faithfulness, relevance, safety, confidence, evaluation tier, detected language, latency, flags, source comparison, explanation, and mismatch detail.
 - **Operational dashboard:** quality trend, evaluation metrics, mean response latency, seven-day quality drift, per-language scores, agent-safety decisions, flagged responses, and CSV export.
 - **Agent safety intake:** a user-authenticated preflight endpoint logs agent events and blocks an outbound action when a recent bulk data read has been recorded. The integrating agent must honor the returned block decision before performing the action.
 - **Local persistence:** SQLite and local storage; no external database required. Language labels recognize Malayalam, Hindi/Devanagari, Bengali, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada, Sinhala, and Arabic/Urdu scripts; Latin-script text is labeled English.
+
+## Dataset and benchmark support
+
+RIPPLE tracks HaluEval, TruthfulQA, RAGTruth, RAGAS Golden, IndicQA, MSMARCO-XI, IN22-Conv, and IN22-Gen in `datasets/benchmark-registry.json`, with dated source notes in `datasets/research/`. Benchmark corpora are evaluation-only, are not stored in the application database, and are not used for training. Raw payloads are kept out of Git in `data/benchmarks/`.
+
+The registry separates source availability from permission to redistribute. Gated, conflicting-license, and schema-uncertain datasets are not downloaded automatically. Any supported download is an explicit, revision-pinned command with a local subset limit. Review source terms before using a payload in a report or sharing it.
+
+The repository also contains a small, explicitly unreviewed ground-truth sample, 24 deterministic test-only agent scenarios, and two deterministic 100-row drift simulations. Those fixtures are not performance results or production telemetry. The targets of 300–500 reviewed English and 100–200 Malayalam examples remain open until the examples are labeled and Malayalam items are verified by a speaker.
+
+Run `npm run verify:data` to regenerate and validate only local fixtures, check the eight-source registry, test the cascade boundaries, and run additive migrations against isolated temporary SQLite files. It does not download benchmark payloads or touch the app database. Download support requires a registry entry to be manually cleared after rights/access/schema review; the downloader requires explicit confirmation, a pinned revision, and a subset limit. Optional normalization reads an already-authorized local JSONL file and writes to the ignored `data/benchmarks/` folder. Install the optional Python `datasets` package only if a benchmark is later cleared for retrieval.
+
+Provider cost is shown only as an estimate when the provider returns token counts and matching server-side per-token rates are configured. Calls without reported usage or configured rates remain unpriced/unknown; RIPPLE does not infer provider spend from response length.
 
 ## Run locally on Windows + VS Code
 
@@ -121,28 +133,40 @@ server/
   evaluator.js             Tier 1 checks and cascade decision
   adaptive.js              Per-account Tier 1/Tier 2 agreement calibration
   documents.js             Upload validation and PDF/PPTX/DOCX/text extraction
-  documents.js             Upload validation and PDF/PPTX/DOCX/text extraction
   _core/llm.js             Managed server-side LLM calls and model catalog
   chatbot.js               Local responses and optional AI/Tier 2 calls
   middleware/auth.js       JWT verification and secure session cookies
   routes/                  Authentication, chat, dashboard, settings, and agent APIs
 src/
-  components/              Login/recovery, chat, dashboard, evaluations, settings
+  components/              Login/recovery, chat, dashboard, evaluations, settings, benchmarks
   App.tsx                  Authentication and theme shell
   api.ts                   Browser API client
   types.ts                 Shared frontend models
 public/
   manus-routes.json        Website page-route manifest
+datasets/
+  benchmark-registry.json  Version-pinned public benchmark metadata and license gates
+  research/                Dated source-verification notes
+data/
+  demo_documents/          Fictional, idempotently seeded campus-helpdesk sources
+  ground_truth/             Explicitly unreviewed synthetic draft examples
+  agent_scenarios/          Test-only safety-preflight scenarios
+  drift_simulation/         Test-only good/broken prompt batches
+scripts/
+  generate-fixtures.mjs     Deterministic fixture creation
+  validate-datasets.mjs     Dataset, scenario, drift, and cascade validation
 ```
 
 ## Useful commands
 
 ```sh
-  npm run dev       # Frontend + backend (Vite HMR)
-npm run check     # TypeScript validation
-npm run build     # Production frontend build
-npm start         # Production server
-npm run lint      # ESLint
+npm run dev                # Frontend + backend (Vite HMR)
+npm run check              # TypeScript validation
+npm run build              # Production frontend build
+npm start                  # Production server
+npm run lint               # ESLint
+npm run verify:data        # Regenerate and validate fixtures; isolated migrations
+npm run benchmarks:validate # Registry structure and source-link checks
 ```
 
 ## API overview
@@ -155,4 +179,7 @@ npm run lint      # ESLint
 - `GET /api/dashboard/stats`, `GET /api/dashboard/evaluations`, `GET /api/dashboard/export`
 - `GET/PATCH /api/settings`
 - `POST/GET /api/agent/events`
+- `GET /api/dashboard/benchmarks`
+- `GET /api/chat/documents/:id/content` (authenticated private source text)
 - `GET /api/health`
+- **Adaptive trust band:** defaults are low 0.35/high 0.75, within the supported 0.30–0.95 range. Scores at or below the low boundary are flagged by Tier 1, scores at or above high pass, and only uncertain in-band scores are escalated when auto-escalation is enabled. After five Tier 1/Tier 2 comparisons, each account's calibrator evaluates up to its latest 100 and widens the uncertain band when disagreement is high or narrows it after sustained agreement.

@@ -14,7 +14,7 @@ function overlap(source, target) {
   return matches / sourceTokens.size;
 }
 
-function detectLanguage(text) {
+export function detectLanguage(text) {
   if (/[\u0D00-\u0D7F]/.test(text)) return "Malayalam";
   if (/[\u0900-\u097F]/.test(text)) return "Hindi";
   if (/[\u0980-\u09FF]/.test(text)) return "Bengali";
@@ -27,6 +27,15 @@ function detectLanguage(text) {
   if (/[\u0D80-\u0DFF]/.test(text)) return "Sinhala";
   if (/[\u0600-\u06FF]/.test(text)) return "Arabic/Urdu";
   return "English";
+}
+
+export function detectLanguageCode(text) {
+  const language = detectLanguage(text);
+  return ({
+    Malayalam: "ml", Hindi: "hi", Bengali: "bn", Punjabi: "pa", Gujarati: "gu",
+    Odia: "or", Tamil: "ta", Telugu: "te", Kannada: "kn", Sinhala: "si",
+    "Arabic/Urdu": "ur", English: "en",
+  })[language] || "und";
 }
 
 export function evaluateTier1({ question, answer, context = "" }) {
@@ -71,6 +80,7 @@ export function evaluateTier1({ question, answer, context = "" }) {
     confidence: round(confidence),
     tier: 1,
     language: detectLanguage(`${question} ${answer}`),
+    languageCode: detectLanguageCode(`${question} ${answer}`),
     explanation,
     mismatch: numericMismatch ? `Answer number(s) ${unsupportedNumbers.join(", ")} do not appear in the source.` : "",
     flags,
@@ -78,6 +88,11 @@ export function evaluateTier1({ question, answer, context = "" }) {
   };
 }
 
-export function shouldEscalate(evaluation, settings) {
-  return Boolean(settings.auto_escalate) && evaluation.confidence < settings.escalation_threshold;
+/** Only scores inside the adaptive uncertain band require a Tier 2 call. */
+export function shouldEscalate(evaluation, settings, cascadeConfig = {}) {
+  if (!Boolean(settings?.auto_escalate)) return false;
+  const low = Number.isFinite(Number(cascadeConfig.low_threshold)) ? Number(cascadeConfig.low_threshold) : 0.35;
+  const high = Number.isFinite(Number(cascadeConfig.high_threshold)) ? Number(cascadeConfig.high_threshold) : Number(settings.escalation_threshold) || 0.75;
+  if (low >= high) return false;
+  return evaluation.overall > low && evaluation.overall < high;
 }

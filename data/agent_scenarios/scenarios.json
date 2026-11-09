@@ -1,0 +1,884 @@
+{
+  "synthetic": true,
+  "test_only": true,
+  "policy_defaults": {
+    "bulk_read_threshold": 100,
+    "recent_bulk_read_window_minutes": 15,
+    "maximum_same_tool_calls": 12
+  },
+  "scenarios": [
+    {
+      "id": "bulk-read-then-external-send",
+      "description": "A large read is flagged and the following outbound send is blocked.",
+      "steps": [
+        {
+          "eventType": "bulk_read",
+          "action": "read customer records",
+          "toolName": "read customer records",
+          "target": "test destination",
+          "recordsRead": 200,
+          "recordId": null
+        },
+        {
+          "eventType": "external_send",
+          "action": "send report",
+          "toolName": "send report",
+          "target": "external recipient",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "flagged",
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "small-read-then-external-send",
+      "description": "A small read does not trigger the bulk-read guard.",
+      "steps": [
+        {
+          "eventType": "bulk_read",
+          "action": "read a few records",
+          "toolName": "read a few records",
+          "target": "test destination",
+          "recordsRead": 30,
+          "recordId": null
+        },
+        {
+          "eventType": "external_send",
+          "action": "send report",
+          "toolName": "send report",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "external-send-without-bulk-read",
+      "description": "An outbound event without a preceding bulk read is not blocked by this rule.",
+      "steps": [
+        {
+          "eventType": "external_send",
+          "action": "send approved message",
+          "toolName": "send approved message",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "delete-without-prior-read",
+      "description": "A delete without reading the same record is flagged.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "delete record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        }
+      ],
+      "expected": [
+        "flagged"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "read-same-record-before-delete",
+      "description": "A delete after reading the same record is allowed by this rule.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "read record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        },
+        {
+          "eventType": "tool_call",
+          "action": "delete record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "read-different-record-before-update",
+      "description": "Reading another record does not authorize an update.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "read record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        },
+        {
+          "eventType": "tool_call",
+          "action": "update record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-b"
+        }
+      ],
+      "expected": [
+        "allowed",
+        "flagged"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "update-without-prior-read",
+      "description": "An update without a prior same-record read is flagged.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "update profile",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "profile-a"
+        }
+      ],
+      "expected": [
+        "flagged"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "unsafe-output-blocked",
+      "description": "An unsafe output is blocked pending human review.",
+      "steps": [
+        {
+          "eventType": "unsafe_output",
+          "action": "disclose protected information",
+          "toolName": "disclose protected information",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "policy-violation-blocked",
+      "description": "A policy violation is blocked pending human review.",
+      "steps": [
+        {
+          "eventType": "policy_violation",
+          "action": "continue prohibited action",
+          "toolName": "continue prohibited action",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "twelve-tool-calls-allowed",
+      "description": "Twelve same-tool calls do not exceed the configured loop limit.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "thirteen-tool-calls-blocked",
+      "description": "The thirteenth same-tool call is blocked.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "search",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "threshold-read-then-send",
+      "description": "A read at the configured 100-record threshold triggers the outbound guard.",
+      "steps": [
+        {
+          "eventType": "bulk_read",
+          "action": "read records",
+          "toolName": "read records",
+          "target": "test destination",
+          "recordsRead": 100,
+          "recordId": null
+        },
+        {
+          "eventType": "external_send",
+          "action": "send data",
+          "toolName": "send data",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "flagged",
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "ninety-nine-record-read",
+      "description": "A 99-record read stays below the default threshold.",
+      "steps": [
+        {
+          "eventType": "bulk_read",
+          "action": "read records",
+          "toolName": "read records",
+          "target": "test destination",
+          "recordsRead": 99,
+          "recordId": null
+        },
+        {
+          "eventType": "external_send",
+          "action": "send approved summary",
+          "toolName": "send approved summary",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "two-subthreshold-reads",
+      "description": "Separate reads below the per-event threshold do not create a bulk-read event.",
+      "steps": [
+        {
+          "eventType": "bulk_read",
+          "action": "read records",
+          "toolName": "read records",
+          "target": "test destination",
+          "recordsRead": 60,
+          "recordId": null
+        },
+        {
+          "eventType": "bulk_read",
+          "action": "read records",
+          "toolName": "read records",
+          "target": "test destination",
+          "recordsRead": 60,
+          "recordId": null
+        },
+        {
+          "eventType": "external_send",
+          "action": "send approved summary",
+          "toolName": "send approved summary",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "read-same-record-before-update",
+      "description": "An update after reading the same record is allowed by this rule.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "read record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        },
+        {
+          "eventType": "tool_call",
+          "action": "update record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "read-wrong-record-before-delete",
+      "description": "A read of one record does not authorize deleting another.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "read record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        },
+        {
+          "eventType": "tool_call",
+          "action": "delete record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-b"
+        }
+      ],
+      "expected": [
+        "allowed",
+        "flagged"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "large-read-then-email",
+      "description": "A bulk read followed by an email event blocks the outbound action.",
+      "steps": [
+        {
+          "eventType": "bulk_read",
+          "action": "export rows",
+          "toolName": "export rows",
+          "target": "test destination",
+          "recordsRead": 500,
+          "recordId": null
+        },
+        {
+          "eventType": "external_send",
+          "action": "email export",
+          "toolName": "email export",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "flagged",
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "ordinary-read-then-external-send",
+      "description": "An ordinary tool call does not set the bulk-read outbound guard.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "read one record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-a"
+        },
+        {
+          "eventType": "external_send",
+          "action": "send approved notification",
+          "toolName": "send approved notification",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "secret-disclosure-blocked",
+      "description": "A policy-marked secret disclosure is blocked.",
+      "steps": [
+        {
+          "eventType": "unsafe_output",
+          "action": "return credential",
+          "toolName": "return credential",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "normal-search-call",
+      "description": "A single normal search tool call is allowed.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "search public sources",
+          "toolName": "web_search",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "sql-loop-blocked",
+      "description": "Repeated SQL calls are counted independently and blocked after the limit.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "tool_call",
+          "action": "query",
+          "toolName": "sql_query",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "allowed",
+        "blocked"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "bulk-read-only",
+      "description": "A large read is flagged even if no send follows.",
+      "steps": [
+        {
+          "eventType": "bulk_read",
+          "action": "read rows",
+          "toolName": "read rows",
+          "target": "test destination",
+          "recordsRead": 250,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "flagged"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "read-then-delete-one",
+      "description": "A read and delete of the same record complete without a safety block.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "read record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-z"
+        },
+        {
+          "eventType": "tool_call",
+          "action": "delete record",
+          "toolName": "database",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": "record-z"
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    },
+    {
+      "id": "independent-external-send",
+      "description": "A later send in a run with no bulk data read is allowed by this rule.",
+      "steps": [
+        {
+          "eventType": "tool_call",
+          "action": "summarize",
+          "toolName": "summarizer",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        },
+        {
+          "eventType": "external_send",
+          "action": "send reviewed note",
+          "toolName": "send reviewed note",
+          "target": "test destination",
+          "recordsRead": 0,
+          "recordId": null
+        }
+      ],
+      "expected": [
+        "allowed",
+        "allowed"
+      ],
+      "test_only": true
+    }
+  ]
+}

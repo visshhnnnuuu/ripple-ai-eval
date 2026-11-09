@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { Activity, ChevronRight, FileSearch, LayoutDashboard, LogOut, Menu, MessageSquareText, Moon, Plus, Settings, Sun, Trash2, X } from "lucide-react";
+import { Activity, BookOpen, ChevronRight, FileSearch, LayoutDashboard, LogOut, Menu, MessageSquareText, Moon, Plus, Settings, Sun, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, patch, post, remove, uploadFile } from "../api";
 import type { ChatDocument, ChatSession, DashboardData, Evaluation, Message, RuntimeSettings, User, View } from "../types";
@@ -11,11 +11,13 @@ import EvaluationsView from "./EvaluationsView";
 import SettingsView from "./SettingsView";
 import Modal from "./Modal";
 import EvaluationDetails from "./EvaluationDetails";
+import BenchmarkRegistryView from "./BenchmarkRegistryView";
 
 const viewMeta = {
   chat: { label: "Chat workspace", eyebrow: "MONITOR" },
   dashboard: { label: "Dashboard", eyebrow: "ANALYZE" },
   evaluations: { label: "Evaluations", eyebrow: "REVIEW" },
+  benchmarks: { label: "Benchmarks", eyebrow: "DATA LIBRARY" },
   settings: { label: "Settings", eyebrow: "CONFIGURE" },
 };
 
@@ -164,6 +166,7 @@ export default function Workspace({ user, theme, onTheme, onLogout }: { user: Us
         <button className={view === "chat" ? "active" : ""} onClick={() => navigate("chat")}><MessageSquareText size={17} /><span>Chat</span>{view === "chat" && <ChevronRight size={14} />}</button>
         <button className={view === "dashboard" ? "active" : ""} onClick={() => navigate("dashboard")}><LayoutDashboard size={17} /><span>Dashboard</span>{view === "dashboard" && <ChevronRight size={14} />}</button>
         <button className={view === "evaluations" ? "active" : ""} onClick={() => navigate("evaluations")}><FileSearch size={17} /><span>Evaluations</span>{view === "evaluations" && <ChevronRight size={14} />}</button>
+        <button className={view === "benchmarks" ? "active" : ""} onClick={() => navigate("benchmarks")}><BookOpen size={17} /><span>Benchmarks</span>{view === "benchmarks" && <ChevronRight size={14} />}</button>
         <button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><Settings size={17} /><span>Settings</span>{view === "settings" && <ChevronRight size={14} />}</button>
       </nav>
       <div className="sidebar-sessions"><div className="session-list-heading"><span className="nav-label">CONVERSATIONS</span><button className="icon-button" onClick={() => setNewOpen(true)} aria-label="New conversation"><Plus size={16} /></button></div><div className="session-list">{sessions.map((session) => <button key={session.id} className={activeId === session.id && view === "chat" ? "active" : ""} onClick={() => { navigate("chat"); selectSession(session.id); }}><span className="session-icon"><MessageSquareText size={14} /></span><span className="session-copy"><strong>{session.title}</strong><small>{session.message_count || 0} messages {session.latest_score !== undefined && session.latest_score !== null ? `· ${Math.round(session.latest_score * 100)} score` : ""}</small></span></button>)}{!sessions.length && <p className="no-sessions">Your conversations will appear here.</p>}</div></div>
@@ -175,6 +178,7 @@ export default function Workspace({ user, theme, onTheme, onLogout }: { user: Us
         {view === "chat" && <ChatView session={activeSession} sessions={sessions} messages={messages} loading={loadingChat} sending={sending} selectedEvaluation={selectedEvaluation} onSelectEvaluation={setSelectedEvaluation} onOpenEvaluation={setDetailEvaluation} onSend={sendMessage} onNew={() => setNewOpen(true)} onDelete={() => setDeleteOpen(true)} onSaveContext={saveContext} documents={documents} uploadingFile={uploadingFile} onUpload={uploadDocument} onRemoveDocument={removeDocument} />}
         {view === "dashboard" && <DashboardView data={dashboard} loading={dashboardLoading} onInspect={setDetailEvaluation} />}
         {view === "evaluations" && <EvaluationsView evaluations={evaluations} loading={evaluationsLoading} onInspect={setDetailEvaluation} />}
+        {view === "benchmarks" && <BenchmarkRegistryView />}
         {view === "settings" && <SettingsView data={settings} user={user} onSaved={setSettings} onLogout={logout} />}
       </div>
     </main>

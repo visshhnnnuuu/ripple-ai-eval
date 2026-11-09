@@ -13,7 +13,15 @@
     "start": "node server/index.js",
     "preview": "node server/index.js",
     "check": "tsc -b",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "fixtures:generate": "node scripts/generate-fixtures.mjs",
+    "benchmarks:validate": "node scripts/validate-benchmark-registry.mjs",
+    "fixtures:validate": "node scripts/validate-datasets.mjs",
+    "benchmarks:download": "python3 scripts/download_benchmarks.py",
+    "benchmarks:normalize": "python3 scripts/normalize_benchmark.py",
+    "test:cascade": "node scripts/test-cascade.mjs",
+    "test:migrations": "node scripts/test-database-migrations.mjs",
+    "verify:data": "npm run fixtures:generate && npm run benchmarks:validate && npm run fixtures:validate && npm run test:cascade && npm run test:migrations"
   },
   "engines": {
     "node": ">=20.0.0"

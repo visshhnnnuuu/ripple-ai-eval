@@ -1,0 +1,25 @@
+{
+  "dataset_id": "IN22-Gen",
+  "dataset_identifier": "ai4bharat/IN22-Gen",
+  "official_source": "https://huggingface.co/datasets/ai4bharat/IN22-Gen",
+  "revision": "e042ab3d3063110b1a85efa0a59bdbf8553bb928",
+  "last_modified": "2025-03-19T03:31:31Z",
+  "loader_example": "datasets.load_dataset(\"ai4bharat/IN22-Gen\", \"all\")",
+  "access": {"private": false, "gated": "auto", "disabled": false},
+  "license": {"status": "verified", "spdx": "CC-BY-4.0", "source_url": "https://raw.githubusercontent.com/AI4Bharat/IndicTrans2/main/README.md", "terms_url": "https://creativecommons.org/licenses/by/4.0/", "evidence": "The AI4Bharat license table names the newly created IN-22 test set (IN22-Gen and IN22-Conv), and Hugging Face metadata also tags cc-by-4.0."},
+  "size_and_task": "1,024 parallel evaluation sentences split evenly between Wikipedia and Web sources, spanning 506 reported translation directions; general-purpose multilingual translation evaluation.",
+  "files_listed": ["data/train-00000-of-00001.parquet", "IN22_benchmark.tar.gz"],
+  "languages": ["as", "bn", "brx", "doi", "en", "gom", "gu", "hi", "kn", "ks", "mai", "ml", "mr", "mni", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur"],
+  "language_caveat": "The card says 22 Indic languages but displays 26 language/script labels; Hub tags list fewer codes and do not reconcile alternate scripts.",
+  "schema_caveat": "Access is gated. The complete physical record schema and split mapping have not been inspected; resolve after authorized access.",
+  "download_enabled": false,
+  "download_recommendation": "Do not download until Hub access is authorized and language-roster/schema differences are reviewed.",
+  "sources": [
+    {"title": "IN22-Gen card", "url": "https://huggingface.co/datasets/ai4bharat/IN22-Gen"},
+    {"title": "Pinned Hub API", "url": "https://huggingface.co/api/datasets/ai4bharat/IN22-Gen/revision/e042ab3d3063110b1a85efa0a59bdbf8553bb928"},
+    {"title": "AI4Bharat license table", "url": "https://raw.githubusercontent.com/AI4Bharat/IndicTrans2/main/README.md"},
+    {"title": "CC BY 4.0 legal code", "url": "https://creativecommons.org/licenses/by/4.0/"}
+  ],
+  "research_file": "datasets/research/in22-gen.md",
+  "verified_on": "2026-11-09"
+}

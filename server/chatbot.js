@@ -45,6 +45,38 @@ function contentText(content) {
   return "";
 }
 
+function configuredRate(name) {
+  const value = process.env[name];
+  if (value === undefined || value.trim() === "") return null;
+  const rate = Number(value);
+  return Number.isFinite(rate) && rate >= 0 ? rate : null;
+}
+
+function estimateCost(promptTokens, completionTokens) {
+  const inputRate = configuredRate("RIPPLE_INPUT_USD_PER_MILLION_TOKENS");
+  const outputRate = configuredRate("RIPPLE_OUTPUT_USD_PER_MILLION_TOKENS");
+  if (!Number.isFinite(promptTokens) || !Number.isFinite(completionTokens) || inputRate === null || outputRate === null) return null;
+  return Math.round(((promptTokens * inputRate + completionTokens * outputRate) / 1_000_000) * 1e8) / 1e8;
+}
+
+function completionTelemetry(payload, provider) {
+  const usage = payload?.usage || {};
+  const promptTokens = Number.isFinite(usage.prompt_tokens) ? usage.prompt_tokens : null;
+  const completionTokens = Number.isFinite(usage.completion_tokens) ? usage.completion_tokens : null;
+  const total = Number.isFinite(usage.total_tokens)
+    ? usage.total_tokens
+    : promptTokens !== null && completionTokens !== null ? promptTokens + completionTokens : 0;
+  const reportedModel = typeof payload?.model === "string" && payload.model.trim() ? payload.model.trim() : null;
+  const modelName = provider.kind === "openai" ? reportedModel || provider.model : reportedModel;
+  return {
+    tokenCount: total,
+    promptTokens,
+    completionTokens,
+    modelName,
+    costEstimate: estimateCost(promptTokens, completionTokens),
+  };
+}
+
 async function createCompletion({ messages, temperature = 0.2, responseFormat }) {
   const provider = providerConfig();
   if (!provider) throw new Error("No managed or external AI provider is configured");
@@ -53,7 +85,7 @@ async function createCompletion({ messages, temperature = 0.2, responseFormat })
     const payload = await invokeLLM({ messages });
     const content = contentText(payload?.choices?.[0]?.message?.content);
     if (!content) throw new Error("The managed model returned an empty response");
-    return { content, tokenCount: Number(payload?.usage?.total_tokens) || 0, provider: provider.label };
+    return { content, ...completionTelemetry(payload, provider), provider: provider.label };
   }
 
   const completion = await client().chat.completions.create({
@@ -64,7 +96,7 @@ async function createCompletion({ messages, temperature = 0.2, responseFormat })
   });
   const content = contentText(completion.choices[0]?.message?.content);
   if (!content) throw new Error("The provider returned an empty response");
-  return { content, tokenCount: completion.usage?.total_tokens || 0, provider: provider.label };
+  return { content, ...completionTelemetry(completion, provider), provider: provider.label };
 }
 
 function localReply(message, context) {
@@ -108,7 +140,7 @@ function localReply(message, context) {
 
 export async function generateChatResponse({ message, context, history, images = [] }) {
   const provider = providerConfig();
-  if (!provider) return { content: localReply(message, context), provider: "local", tokenCount: 0 };
+  if (!provider) return { content: localReply(message, context), provider: "local", tokenCount: 0, promptTokens: null, completionTokens: null, modelName: null, costEstimate: 0 };
 
   try {
     const imageNotice = provider.kind === "manus" && images.length
@@ -132,7 +164,13 @@ export async function generateChatResponse({ message, context, history, images =
     return {
       content: `The configured AI provider could not be reached, so this response used local mode instead.\n\n${localReply(message, context)}`,
       provider: "local-fallback",
+      attemptedProvider: provider.label,
+      attemptedModelName: provider.kind === "openai" ? provider.model : null,
       tokenCount: 0,
+      promptTokens: null,
+      completionTokens: null,
+      modelName: null,
+      costEstimate: null,
     };
   }
 }
@@ -155,8 +193,9 @@ export async function judgeWithTier2({ question, answer, context, tier1 }) {
   if (!aiConfigured()) return null;
   const provider = providerConfig();
   const started = Date.now();
+  let completion = null;
   try {
-    const result = await createCompletion({
+    completion = await createCompletion({
       temperature: 0,
       responseFormat: provider.kind === "openai" ? { type: "json_object" } : undefined,
       messages: [
@@ -164,9 +203,10 @@ export async function judgeWithTier2({ question, answer, context, tier1 }) {
         { role: "user", content: JSON.stringify({ question, answer, context, tier1 }) },
       ],
     });
-    const parsed = parseJsonObject(result.content);
+    const parsed = parseJsonObject(completion.content);
     const scoreKeys = ["faithfulness", "relevance", "safety", "overall", "confidence"];
     if (!scoreKeys.some((key) => typeof parsed[key] === "number" && Number.isFinite(parsed[key]))) throw new Error("Tier 2 returned no usable score");
+    const judgeLatencyMs = Date.now() - started;
     return {
       faithfulness: scoreOr(parsed.faithfulness, tier1.faithfulness),
       relevance: scoreOr(parsed.relevance, tier1.relevance),
@@ -175,13 +215,34 @@ export async function judgeWithTier2({ question, answer, context, tier1 }) {
       confidence: scoreOr(parsed.confidence, 0.9),
       tier: 2,
       language: tier1.language,
+      languageCode: tier1.languageCode,
       explanation: typeof parsed.explanation === "string" ? parsed.explanation.slice(0, 1600) : "Tier 2 completed a structured review.",
       mismatch: typeof parsed.mismatch === "string" ? parsed.mismatch.slice(0, 1600) : "",
       flags: Array.isArray(parsed.flags) ? parsed.flags.filter((flag) => typeof flag === "string").map((flag) => flag.slice(0, 160)).slice(0, 8) : [],
-      latencyMs: tier1.latencyMs + (Date.now() - started),
+      tier2Attempted: true,
+      judgeProvider: completion.provider,
+      judgeModelName: completion.modelName,
+      judgePromptTokens: completion.promptTokens,
+      judgeCompletionTokens: completion.completionTokens,
+      judgeCostEstimate: completion.costEstimate,
+      judgeLatencyMs,
+      latencyMs: tier1.latencyMs + judgeLatencyMs,
     };
   } catch (error) {
     console.error("Tier 2 judge failed; retaining Tier 1 result:", error instanceof Error ? error.message : "unknown error");
-    return { ...tier1, flags: [...tier1.flags, "Tier 2 unavailable"], explanation: `${tier1.explanation} Tier 2 was unavailable, so the local result was retained.` };
+    const judgeLatencyMs = Date.now() - started;
+    return {
+      ...tier1,
+      tier2Attempted: true,
+      judgeProvider: provider.label,
+      judgeModelName: completion?.modelName || (provider.kind === "openai" ? provider.model : null),
+      judgePromptTokens: completion?.promptTokens ?? null,
+      judgeCompletionTokens: completion?.completionTokens ?? null,
+      judgeCostEstimate: completion?.costEstimate ?? null,
+      judgeLatencyMs,
+      latencyMs: tier1.latencyMs + judgeLatencyMs,
+      flags: [...tier1.flags, "Tier 2 unavailable"],
+      explanation: `${tier1.explanation} Tier 2 was unavailable, so the local result was retained.`,
+    };
   }
 }

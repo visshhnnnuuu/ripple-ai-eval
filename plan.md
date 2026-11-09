@@ -7,7 +7,7 @@ Rebuild the supplied RIPPLE project as a polished responsive AI observability wo
 ## Implementation approach
 
 - Preserve and extend the existing React 19 + TypeScript + Vite client and Express API. Reuse current application components and endpoints where their behavior remains correct.
-- Preserve the documented adaptive portion of RIPPLE's cascade: store every Tier 2 score beside its Tier 1 baseline; after five comparisons, use up to the latest twelve to make conservative per-account threshold adjustments (greater disagreement increases review coverage, sustained agreement gradually reduces judge calls), bounded by the existing 0.30–0.95 user range.
+- Implement the documented two-threshold cascade per account with default low/high trust boundaries of 0.35/0.75: scores at or below the low boundary are treated as confidently poor, scores at or above the high boundary pass Tier 1, and only the uncertain band is sent to Tier 2 when automatic review is enabled. After five Tier 2 comparisons, calibrate from up to the latest 100 by default; widen the uncertain band when disagreement rises and narrow it when agreement remains strong, with bounded score limits and a minimum 0.10 band width.
 - Extend `server/database.js` with idempotent SQLite migrations for password-reset tokens, session invalidation, source documents, agent-safety events, and evidence snapshots. Scope each operation to the authenticated account; hash single-use reset tokens before persistence, expire and consume them once.
 - Add authenticated document ingest/list/delete endpoints under chat sessions. Parse formats with established Node libraries; accept only supported formats, validate signatures, bound request/extracted-text sizes, reject invalid or empty files with actionable messages, and index extracted text as source evidence. Store image bytes locally for authorized preview and configured vision-provider requests only.
 - Include bounded attached source text and, when configured, images in answer generation and two-tier evaluations. Label private uploaded evidence in the UI; preserve a source-context snapshot with each evaluation.
@@ -15,6 +15,10 @@ Rebuild the supplied RIPPLE project as a polished responsive AI observability wo
 - Upgrade the authenticated workspace with clear dashboard navigation, accessible chat history, a drag/drop document affordance, upload progress/error/empty states, evidence management, evaluation detail, and responsive mobile layout. Maintain dark/light theme and RIPPLE's existing orbital signal/monospace motifs.
 - Provide user-owned agent event intake with a preflight block for the documented bulk-data-read followed by external-send pattern. Add dashboard visibility for actual evaluation trends, quality shifts, and safety events without implying that monitored events represent a live integration not yet connected.
 - Maintain route declarations at `/manus-routes.json` for every actual browser page. Configure TypeScript and JavaScript diagnostics and use existing build/check/lint commands.
+- Add additive SQLite telemetry fields for the exact response and judge model names, provider-reported prompt/completion tokens, measured response/evaluation latency, source-document references, and optional USD cost estimates. Calculate costs only when token usage and administrator-configured per-million-token rates are available; represent missing or partial rates as unknown instead of zero.
+- Track HaluEval, TruthfulQA, RAGTruth, RAGAS Golden, IndicQA, MSMARCO-XI, IN22-Conv, and IN22-Gen in a source-cited public benchmark registry. Keep benchmark files outside SQLite and Git, pin revisions when verified, make downloads explicit and size-limited, and retain access/license/schema gates for sources not safe to fetch automatically.
+- Keep the requested ground-truth JSONL format and tuning/final split rules; generated or unreviewed samples are not validated results, and Malayalam examples require speaker verification. Supply deterministic safe/unsafe agent scenarios and two clearly labeled 100-example drift simulations without treating either as live telemetry.
+- Seed 5–10 internally consistent fictional campus-helpdesk documents into a demo account's source-document collection through idempotent inserts, never overwrite conversations or imply the sample rules belong to a real institution.
 
 ## Project structure
 
@@ -28,7 +32,7 @@ server/
   routes/auth.js           Register/login/logout/forgot/reset/session endpoints
   routes/chat.js           Conversation history, messages, document ingest/indexing
   routes/agent.js          User-scoped agent event logging and blocking decisions
-  routes/dashboard.js      Evaluation metrics, drift and safety overview
+  routes/dashboard.js      Evaluation metrics, telemetry, drift and safety overview
   chatbot.js               Local responses and optional server-side model/judge calls
   evaluator.js             Tier-1 heuristics and escalation policy
 src/
@@ -39,6 +43,18 @@ src/
   components/*View.tsx    Dashboard, evaluation detail and settings views
 public/
   manus-routes.json        Static manifest for actual browser routes
+datasets/
+  benchmark-registry.json  Required benchmark IDs, provenance, access and license status
+  research/                Source-verified per-benchmark notes
+data/
+  demo_documents/          Fictional seed sources; no real personal data
+  ground_truth/            Explicitly reviewed or unreviewed evaluation records
+  agent_scenarios/         Test-only safe and unsafe tool-call sequences
+  drift_simulation/        Test-only baseline and broken-prompt batches
+  benchmarks/              Ignored local opt-in public dataset cache
+scripts/
+  download_benchmarks.py   Pinned opt-in downloads and normalized JSONL output
+  validate-*.mjs           Deterministic fixture and registry checks
 plan.md                   This implementation/design plan
 TODO.md                   Product outcomes and progress
 ```

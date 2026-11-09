@@ -1,0 +1,43 @@
+{
+  "synthetic_only": true,
+  "not_production_telemetry": true,
+  "benchmark_registry": {
+    "required_entries": 8,
+    "downloads_enabled": 0
+  },
+  "campus_demo_sources": 7,
+  "ground_truth": {
+    "en": {
+      "sample_rows": 10,
+      "human_reviewed_rows": 0,
+      "target": "300–500 human-reviewed English records"
+    },
+    "ml": {
+      "sample_rows": 5,
+      "human_reviewed_rows": 0,
+      "target": "100–200 Malayalam records written or verified by a speaker"
+    }
+  },
+  "open_human_review_targets": [
+    "300–500 reviewed English examples",
+    "100–200 Malayalam examples verified by a speaker"
+  ],
+  "agent_safety": {
+    "scenarios": 24,
+    "steps_checked": 73,
+    "expected_decisions_matched": 24
+  },
+  "drift_simulation": {
+    "batch_rows": [
+      100,
+      100
+    ],
+    "synthetic_drop_percentage": 37.77,
+    "expected_test_status": "alert"
+  },
+  "cascade_boundaries": {
+    "low_threshold": 0.35,
+    "high_threshold": 0.75
+  },
+  "result": "PASS — fixture behavior verified; no model-performance claim is made."
+}
