@@ -7,10 +7,11 @@ import { z } from "zod";
 import { db } from "../database.js";
 import { requireAuth } from "../middleware/auth.js";
 import { detectLanguage, detectLanguageCode, evaluateTier1, shouldEscalate } from "../evaluator.js";
-import { generateChatResponse, judgeWithTier2, aiConfigured } from "../chatbot.js";
+import { generateChatResponse, streamChatResponse, judgeWithTier2, aiConfigured } from "../chatbot.js";
 import { extractDocument, upload, MAX_SESSION_SOURCE_CHARS } from "../documents.js";
 import { adaptEscalationThreshold } from "../adaptive.js";
 import { summarizeDrift } from "../drift.js";
+import { needsFreshSearch, searchWeb, linkCitations } from "../web-search.js";
 
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
@@ -20,6 +21,7 @@ const uploadsRoot = path.join(projectRoot, "data", "uploads");
 const sessionInput = z.object({
   title: z.string().trim().min(1).max(120).default("New evaluation"),
   context: z.string().trim().max(20000).default(""),
+  web_search_enabled: z.boolean().optional(),
 });
 
 function ownedSession(id, userId) {
@@ -49,18 +51,18 @@ function saveEvaluation(messageId, userId, evaluation, sourceContext, tier1Evalu
   const id = randomUUID();
   const evaluationLatencyMs = Number.isFinite(evaluation.latencyMs) ? evaluation.latencyMs : null;
   db.prepare(`INSERT INTO evaluations
-    (id, message_id, user_id, faithfulness, relevance, safety, overall, confidence, tier,
+    (id, message_id, user_id, faithfulness, faithfulness_measured, relevance, safety, overall, confidence, tier,
      tier1_overall, tier1_confidence, disagreement, tier1_score, eval_cost_estimate,
      judge_prompt_tokens, judge_completion_tokens, judge_model_name, judge_provider, judge_latency_ms,
      judge_attempted, language, language_code, source_document_id, source_document_ids, source_document_links,
      explanation, mismatch, source_context, flags, latency_ms, evaluation_latency_ms)
-    VALUES (@id, @messageId, @userId, @faithfulness, @relevance, @safety, @overall, @confidence, @tier,
+    VALUES (@id, @messageId, @userId, @faithfulness, @faithfulnessMeasured, @relevance, @safety, @overall, @confidence, @tier,
      @tier1Overall, @tier1Confidence, @disagreement, @tier1Score, @evalCostEstimate,
      @judgePromptTokens, @judgeCompletionTokens, @judgeModelName, @judgeProvider, @judgeLatencyMs,
      @judgeAttempted, @language, @languageCode, @sourceDocumentId, @sourceDocumentIds, @sourceDocumentLinks,
      @explanation, @mismatch, @sourceContext, @flags, @latencyMs, @evaluationLatencyMs)`)
     .run({
-      id, messageId, userId, faithfulness: evaluation.faithfulness, relevance: evaluation.relevance,
+      id, messageId, userId, faithfulness: evaluation.faithfulness ?? 0, faithfulnessMeasured: evaluation.faithfulness === null ? 0 : 1, relevance: evaluation.relevance,
       safety: evaluation.safety, overall: evaluation.overall, confidence: evaluation.confidence, tier: evaluation.tier,
       tier1Overall: tier1Evaluation.overall, tier1Confidence: tier1Evaluation.confidence,
       disagreement: evaluation.tier === 2 ? Math.abs(tier1Evaluation.overall - evaluation.overall) : null,
@@ -179,7 +181,7 @@ chatRouter.get("/sessions/:id", (req, res) => {
   const sourceDocuments = listDocuments(session.id, req.user.id);
   const sourceDocumentById = new Map(sourceDocuments.map((document) => [document.id, document]));
   const rows = db.prepare(`
-    SELECT m.*, e.id AS evaluation_id, e.faithfulness, e.relevance, e.safety, e.overall,
+    SELECT m.*, e.id AS evaluation_id, e.faithfulness, e.faithfulness_measured, e.relevance, e.safety, e.overall,
       e.confidence, e.tier, e.language AS evaluation_language, e.language_code AS evaluation_language_code,
       e.explanation, e.mismatch, e.flags, e.evaluation_latency_ms,
       e.tier1_score, e.eval_cost_estimate, e.judge_prompt_tokens, e.judge_completion_tokens,
@@ -202,6 +204,8 @@ chatRouter.get("/sessions/:id", (req, res) => {
       token_count: row.token_count,
       language: row.language,
       language_code: row.language_code,
+      citations: JSON.parse(row.citations || "[]"),
+      web_search_status: row.web_search_status || "not_needed",
       attempted_provider: row.attempted_provider,
       attempted_model_name: row.attempted_model_name,
       prompt_tokens: row.prompt_tokens,
@@ -215,7 +219,8 @@ chatRouter.get("/sessions/:id", (req, res) => {
       created_at: row.created_at,
       evaluation: row.evaluation_id ? {
         id: row.evaluation_id,
-        faithfulness: row.faithfulness,
+        faithfulness: row.faithfulness_measured === 0 ? null : row.faithfulness,
+        faithfulness_measured: row.faithfulness_measured !== 0,
         relevance: row.relevance,
         safety: row.safety,
         overall: row.overall,
@@ -269,6 +274,10 @@ chatRouter.patch("/sessions/:id", (req, res) => {
   }
   db.prepare("UPDATE sessions SET title = ?, context = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
     .run(parsed.data.title ?? session.title, parsed.data.context ?? session.context, session.id);
+  if (parsed.data.web_search_enabled !== undefined) {
+    db.prepare("UPDATE sessions SET web_search_enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .run(parsed.data.web_search_enabled ? 1 : 0, session.id);
+  }
   res.json({ session: ownedSession(session.id, req.user.id) });
 });
 
@@ -364,7 +373,8 @@ chatRouter.get("/documents/:documentId/content", (req, res) => {
   res.sendFile(fullPath);
 });
 
-chatRouter.post("/sessions/:id/messages", async (req, res) => {
+chatRouter.post("/sessions/:id/messages", async (req, res, next) => {
+  try {
   const session = ownedSession(req.params.id, req.user.id);
   if (!session) return res.status(404).json({ error: "Conversation not found." });
   const parsed = z.object({ message: z.string().trim().min(1, "Write a message first.").max(8000) }).safeParse(req.body);
@@ -383,30 +393,39 @@ chatRouter.post("/sessions/:id/messages", async (req, res) => {
   const images = imageInputsFor(session.id, req.user.id);
   const sourceDocumentLinks = listDocuments(session.id, req.user.id).map(({ id, filename, source_url }) => ({ id, filename, url: source_url }));
   const sourceDocumentIds = sourceDocumentLinks.map((source) => source.id);
+  const searchRequired = needsFreshSearch(message);
+  const search = searchRequired
+    ? (Number(session.web_search_enabled) === 1
+      ? await searchWeb(message)
+      : { status: "disabled", citations: [], note: "Web search is turned off, so current information could not be verified." })
+    : { status: "not_needed", citations: [] };
   const generationStarted = performance.now();
-  const reply = await generateChatResponse({ message, context, history, images });
+  const reply = await generateChatResponse({ message, context, history, images, search });
+  const answer = linkCitations(reply.content, search.citations || []);
   const responseLatencyMs = Math.max(1, Math.round(performance.now() - generationStarted));
   const assistantMessageId = randomUUID();
-  const answerLanguage = detectLanguage(`${message} ${reply.content}`);
-  const answerLanguageCode = detectLanguageCode(`${message} ${reply.content}`);
+  const answerLanguage = detectLanguage(`${message} ${answer}`);
+  const answerLanguageCode = detectLanguageCode(`${message} ${answer}`);
   db.prepare(`INSERT INTO messages
     (id, session_id, user_id, role, content, token_count, provider, language, language_code,
      prompt_tokens, completion_tokens, latency_ms, model_name, cost_estimate,
-     attempted_provider, attempted_model_name, source_document_id, source_document_ids, source_document_links)
-    VALUES (?, ?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(assistantMessageId, session.id, req.user.id, reply.content, reply.tokenCount, reply.provider,
+     attempted_provider, attempted_model_name, source_document_id, source_document_ids, source_document_links,
+     citations, web_search_status)
+    VALUES (?, ?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(assistantMessageId, session.id, req.user.id, answer, reply.tokenCount, reply.provider,
       answerLanguage, answerLanguageCode, reply.promptTokens, reply.completionTokens, responseLatencyMs,
       reply.modelName, reply.costEstimate, reply.attemptedProvider || null, reply.attemptedModelName || null,
-      sourceDocumentIds[0] || null, JSON.stringify(sourceDocumentIds), JSON.stringify(sourceDocumentLinks));
+      sourceDocumentIds[0] || null, JSON.stringify(sourceDocumentIds), JSON.stringify(sourceDocumentLinks),
+      JSON.stringify(search.citations || []), search.status);
 
-  const tier1Evaluation = evaluateTier1({ question: message, answer: reply.content, context });
+  const tier1Evaluation = evaluateTier1({ question: message, answer, context });
   let evaluation = tier1Evaluation;
   const settings = db.prepare("SELECT * FROM settings WHERE user_id = ?").get(req.user.id);
   const cascadeConfig = db.prepare("SELECT low_threshold, high_threshold FROM cascade_config WHERE user_id = ?").get(req.user.id)
     || { low_threshold: 0.35, high_threshold: 0.75 };
   if (shouldEscalate(evaluation, settings, cascadeConfig)) {
     if (aiConfigured()) {
-      evaluation = await judgeWithTier2({ question: message, answer: reply.content, context, tier1: evaluation });
+      evaluation = await judgeWithTier2({ question: message, answer, context, tier1: evaluation });
     } else {
       evaluation = {
         ...evaluation,
@@ -444,15 +463,19 @@ chatRouter.post("/sessions/:id/messages", async (req, res) => {
   res.status(201).json({
     userMessage: { id: userMessageId, role: "user", content: message, language: questionLanguage, language_code: questionLanguageCode, created_at: new Date().toISOString(), evaluation: null },
     assistantMessage: {
-      id: assistantMessageId, role: "assistant", content: reply.content, provider: reply.provider,
+      id: assistantMessageId, role: "assistant", content: answer, provider: reply.provider,
       token_count: reply.tokenCount, prompt_tokens: reply.promptTokens, completion_tokens: reply.completionTokens,
       latency_ms: responseLatencyMs, model_name: reply.modelName, cost_estimate: reply.costEstimate,
       attempted_provider: reply.attemptedProvider || null, attempted_model_name: reply.attemptedModelName || null,
       source_document_ids: sourceDocumentIds, source_document_links: sourceDocumentLinks,
+      citations: search.citations || [], web_search_status: search.status,
       language: answerLanguage, language_code: answerLanguageCode,
       created_at: new Date().toISOString(), evaluation: savedEvaluation,
     },
   });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // End of authenticated chat route handlers.

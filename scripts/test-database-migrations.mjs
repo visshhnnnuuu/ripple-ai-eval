@@ -9,8 +9,8 @@ import { pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ripple-migration-test-"));
 const priorEnv = { DATABASE_PATH: process.env.DATABASE_PATH, SEED_DEMO: process.env.SEED_DEMO, NODE_ENV: process.env.NODE_ENV };
-const requiredMessageColumns = ["language", "language_code", "prompt_tokens", "completion_tokens", "latency_ms", "model_name", "attempted_provider", "attempted_model_name", "cost_estimate", "source_document_id", "source_document_ids", "source_document_links"];
-const requiredEvaluationColumns = ["source_context", "tier1_score", "eval_cost_estimate", "judge_prompt_tokens", "judge_completion_tokens", "judge_model_name", "judge_provider", "judge_latency_ms", "judge_attempted", "language_code", "source_document_id", "source_document_ids", "source_document_links", "evaluation_latency_ms"];
+const requiredMessageColumns = ["language", "language_code", "prompt_tokens", "completion_tokens", "latency_ms", "model_name", "attempted_provider", "attempted_model_name", "cost_estimate", "source_document_id", "source_document_ids", "source_document_links", "citations", "web_search_status"];
+const requiredEvaluationColumns = ["source_context", "faithfulness_measured", "tier1_score", "eval_cost_estimate", "judge_prompt_tokens", "judge_completion_tokens", "judge_model_name", "judge_provider", "judge_latency_ms", "judge_attempted", "language_code", "source_document_id", "source_document_ids", "source_document_links", "evaluation_latency_ms"];
 
 function columns(db, table) {
   return new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((item) => item.name));
@@ -60,6 +60,7 @@ async function verifyLegacyMigration() {
     verifyColumns(db, "messages", requiredMessageColumns);
     verifyColumns(db, "evaluations", requiredEvaluationColumns);
     verifyColumns(db, "source_documents", ["title", "content", "language", "language_code", "uploaded_at"]);
+    verifyColumns(db, "sessions", ["web_search_enabled"]);
     verifyColumns(db, "users", ["session_version"]);
     verifyColumns(db, "settings", ["adaptive_threshold"]);
 
@@ -74,6 +75,7 @@ async function verifyLegacyMigration() {
     assert.equal(legacyEvaluation.eval_cost_estimate, 0, "Tier 1 evaluation cost is deterministically zero");
     assert.equal(legacyEvaluation.latency_ms, 9, "legacy latency storage remains compatible");
     assert.equal(legacyEvaluation.evaluation_latency_ms, null, "unverified legacy latency stays unavailable rather than being presented as measured");
+    assert.equal(db.prepare("SELECT faithfulness_measured FROM evaluations WHERE id = 'old-evaluation'").get().faithfulness_measured, 0, "source-free legacy evaluations do not claim measured faithfulness");
     const source = db.prepare("SELECT title, content, language, language_code, uploaded_at FROM source_documents WHERE id = 'old-source'").get();
     assert.equal(source.title, "legacy-source.txt");
     assert.match(source.content, /Term 1 classes/);
@@ -104,8 +106,9 @@ async function verifyFreshSeed() {
     assert.equal(docCount, 7, "fresh demo account receives all seven campus source docs");
     const firstSessionCount = db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?").get(user.id).n;
     const firstMessageCount = db.prepare("SELECT COUNT(*) AS n FROM messages WHERE user_id = ?").get(user.id).n;
-    assert.ok(firstSessionCount >= 4, "fresh demo has three sample conversations plus the campus source session");
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM evaluations WHERE user_id = ? AND evaluation_latency_ms IS NOT NULL").get(user.id).n, 0, "seeded demo evaluations do not fabricate measured timing");
+    assert.equal(firstSessionCount, 1, "fresh demo contains only the fictional campus source session, with no canned/sample conversations");
+    assert.equal(firstMessageCount, 0, "fresh demo does not seed FAQ chatbot messages");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM evaluations WHERE user_id = ?").get(user.id).n, 0, "fresh demo does not seed sample evaluation history");
     seedDemo();
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM source_documents WHERE user_id = ?").get(user.id).n, 7);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?").get(user.id).n, firstSessionCount);
@@ -120,7 +123,7 @@ async function verifyFreshSeed() {
 try {
   await verifyLegacyMigration();
   await verifyFreshSeed();
-  console.log("Temporary SQLite migration checks passed: legacy rows preserved, telemetry left unknown when unreported, Tier 1 cost set to zero, 3 safety rules seeded, and 7 campus sources added idempotently.");
+  console.log("Temporary SQLite migration checks passed: legacy rows preserved, new search metadata added idempotently, source-free faithfulness marked unmeasured, 3 safety rules seeded, and 7 campus sources added without FAQ chats.");
 } finally {
   for (const [key, value] of Object.entries(priorEnv)) {
     if (value === undefined) delete process.env[key];

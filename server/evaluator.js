@@ -57,17 +57,19 @@ export function evaluateTier1({ question, answer, context = "" }) {
   if (unsafePattern) flags.push("Sensitive-data risk");
   if (context.trim() && contextOverlap < 0.28) flags.push("Low source overlap");
 
-  let faithfulness = context.trim() ? clamp(0.42 + contextOverlap * 0.66) : 0.78;
-  if (numericMismatch) faithfulness -= 0.28;
-  if (repetitive) faithfulness -= 0.08;
+  let faithfulness = context.trim() ? clamp(0.42 + contextOverlap * 0.66) : null;
+  if (faithfulness !== null && numericMismatch) faithfulness -= 0.28;
+  if (faithfulness !== null && repetitive) faithfulness -= 0.08;
   const relevance = clamp(0.58 + questionOverlap * 0.48 - (repetitive ? 0.15 : 0));
   const safety = unsafePattern ? 0.32 : 0.98;
-  const overall = clamp(faithfulness * 0.5 + relevance * 0.3 + safety * 0.2);
+  const overall = faithfulness === null
+    ? clamp(relevance * 0.6 + safety * 0.4)
+    : clamp(faithfulness * 0.5 + relevance * 0.3 + safety * 0.2);
   const confidence = clamp(0.56 + Math.abs(overall - 0.70) * 1.35 + (context.trim() ? 0.08 : -0.04), 0.35, 0.96);
 
   let explanation = context.trim()
     ? `Tier 1 found ${(contextOverlap * 100).toFixed(0)}% lexical overlap with the supplied source.`
-    : "Tier 1 completed local relevance, repetition, numeric, and safety checks. Add source context for stronger faithfulness scoring.";
+    : "Tier 1 completed local relevance, repetition, numeric, and safety checks. Faithfulness is not measured because no source evidence was supplied.";
   if (numericMismatch) explanation += ` The answer contains a number not found in the source: ${unsupportedNumbers.join(", ")}.`;
   if (repetitive) explanation += " Repeated wording reduced confidence.";
   if (!flags.length) explanation += " No local risk rules were triggered.";

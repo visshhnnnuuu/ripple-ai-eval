@@ -113,6 +113,20 @@ export default function Workspace({ user, theme, onTheme, onLogout }: { user: Us
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save source"); throw error; }
   }
 
+  async function updateWebSearch(enabled: boolean) {
+    if (!activeId) return;
+    const sessionId = activeId;
+    try {
+      const result = await patch<{ session: ChatSession }>(`/chat/sessions/${sessionId}`, { web_search_enabled: enabled });
+      setSessions((current) => current.map((session) => session.id === sessionId
+        ? { ...session, web_search_enabled: result.session.web_search_enabled }
+        : session));
+      toast.success(`Web search ${enabled ? "enabled" : "disabled"} for this conversation`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update web-search setting");
+    }
+  }
+
   async function uploadDocument(file: File) {
     if (!activeId || uploadingFile) return;
     setUploadingFile(file.name);
@@ -175,7 +189,7 @@ export default function Workspace({ user, theme, onTheme, onLogout }: { user: Us
     <main className="main-shell">
       <header className="topbar"><div className="topbar-title"><button className="icon-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={19} /></button><span>{viewMeta[view].eyebrow}</span><ChevronRight size={13} /><strong>{viewMeta[view].label}</strong></div><div className="topbar-actions">{view === "chat" && latestScore !== undefined && latestScore !== null && <span className="topbar-score"><Activity size={14} />LATEST {Math.round(latestScore * 100)}/100</span>}<span className="topbar-local"><span className="live-dot" />LOCAL</span><button className="icon-button" onClick={onTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>{theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button><button className="icon-button logout-icon" onClick={logout} aria-label="Sign out"><LogOut size={17} /></button></div></header>
       <div className="view-container">
-        {view === "chat" && <ChatView session={activeSession} sessions={sessions} messages={messages} loading={loadingChat} sending={sending} selectedEvaluation={selectedEvaluation} onSelectEvaluation={setSelectedEvaluation} onOpenEvaluation={setDetailEvaluation} onSend={sendMessage} onNew={() => setNewOpen(true)} onDelete={() => setDeleteOpen(true)} onSaveContext={saveContext} documents={documents} uploadingFile={uploadingFile} onUpload={uploadDocument} onRemoveDocument={removeDocument} />}
+        {view === "chat" && <ChatView session={activeSession} sessions={sessions} messages={messages} loading={loadingChat} sending={sending} selectedEvaluation={selectedEvaluation} onSelectEvaluation={setSelectedEvaluation} onOpenEvaluation={setDetailEvaluation} onSend={sendMessage} onNew={() => setNewOpen(true)} onDelete={() => setDeleteOpen(true)} onSaveContext={saveContext} onToggleWebSearch={updateWebSearch} documents={documents} uploadingFile={uploadingFile} onUpload={uploadDocument} onRemoveDocument={removeDocument} />}
         {view === "dashboard" && <DashboardView data={dashboard} loading={dashboardLoading} onInspect={setDetailEvaluation} />}
         {view === "evaluations" && <EvaluationsView evaluations={evaluations} loading={evaluationsLoading} onInspect={setDetailEvaluation} />}
         {view === "benchmarks" && <BenchmarkRegistryView />}

@@ -15,7 +15,7 @@ import { settingsRouter } from "./routes/settings.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const port = Number(process.env.PORT || 5000);
+const port = Number(process.env.API_PORT || process.env.PORT || 5000);
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);

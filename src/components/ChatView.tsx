@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, Bot, Check, ChevronDown, FileText, Image, Paperclip, Pencil, Plus, ScanSearch, Sparkles, Trash2, UserRound, X } from "lucide-react";
+import { ArrowUp, Bot, Check, ChevronDown, ExternalLink, FileText, Image, Paperclip, Pencil, Plus, ScanSearch, Search, Sparkles, Trash2, UserRound, X } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { ChatDocument, ChatSession, Evaluation, Message } from "../types";
 import EvaluationDetails, { ScoreBadge } from "./EvaluationDetails";
 
@@ -19,17 +21,19 @@ type Props = {
   onNew: () => void;
   onDelete: () => void;
   onSaveContext: (context: string) => Promise<void>;
+  onToggleWebSearch: (enabled: boolean) => Promise<void>;
   documents: ChatDocument[];
   uploadingFile: string | null;
   onUpload: (file: File) => Promise<void>;
   onRemoveDocument: (documentId: string) => Promise<void>;
 };
 
-export default function ChatView({ session, sessions, messages, loading, sending, selectedEvaluation, onSelectEvaluation, onOpenEvaluation, onSend, onNew, onDelete, onSaveContext, documents, uploadingFile, onUpload, onRemoveDocument }: Props) {
+export default function ChatView({ session, sessions, messages, loading, sending, selectedEvaluation, onSelectEvaluation, onOpenEvaluation, onSend, onNew, onDelete, onSaveContext, onToggleWebSearch, documents, uploadingFile, onUpload, onRemoveDocument }: Props) {
   const [draft, setDraft] = useState("");
   const [contextOpen, setContextOpen] = useState(false);
   const [contextDraft, setContextDraft] = useState("");
   const [savingContext, setSavingContext] = useState(false);
+  const [savingWebSearch, setSavingWebSearch] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -54,6 +58,12 @@ export default function ChatView({ session, sessions, messages, loading, sending
   async function saveContext() {
     setSavingContext(true);
     try { await onSaveContext(contextDraft); setContextOpen(false); } finally { setSavingContext(false); }
+  }
+
+  async function toggleWebSearch() {
+    if (!session || savingWebSearch) return;
+    setSavingWebSearch(true);
+    try { await onToggleWebSearch(!(Number(session.web_search_enabled) === 1)); } finally { setSavingWebSearch(false); }
   }
 
   async function uploadFiles(files: File[]) {
@@ -93,6 +103,9 @@ export default function ChatView({ session, sessions, messages, loading, sending
       <div className="conversation-bar">
         <div><span className="section-kicker">ACTIVE EVALUATION</span><h2>{session.title}</h2></div>
         <div className="conversation-actions">
+          <button type="button" className={`web-search-toggle ${Number(session.web_search_enabled) === 1 ? "enabled" : ""}`} onClick={() => void toggleWebSearch()} disabled={savingWebSearch} role="switch" aria-checked={Number(session.web_search_enabled) === 1} aria-label={`Web search ${Number(session.web_search_enabled) === 1 ? "on" : "off"}`} title="Search the web only when a question needs current information">
+            <Search size={14} /><span className="web-search-label">Web search</span><strong>{savingWebSearch ? "…" : Number(session.web_search_enabled) === 1 ? "ON" : "OFF"}</strong>
+          </button>
           <button className={`source-button ${session.context ? "has-context" : ""}`} onClick={() => setContextOpen(!contextOpen)}><FileText size={15} /><span>{session.context ? "Source attached" : "Add source"}</span><ChevronDown size={14} /></button>
           <button className="icon-button danger-hover" onClick={onDelete} aria-label="Delete conversation"><Trash2 size={17} /></button>
         </div>
@@ -101,7 +114,11 @@ export default function ChatView({ session, sessions, messages, loading, sending
       <div className="message-scroll">
         {loading ? <div className="message-loading"><span /><span /><span /><p>Loading conversation…</p></div> : messages.length === 0 ? <div className="chat-welcome"><div className="assistant-emblem"><Sparkles size={24} /></div><h3>What should we evaluate?</h3><p>Ask a question below. Your response will appear with its evaluation alongside it.</p><div className="suggestion-grid">{suggestions.map((suggestion) => <button key={suggestion} onClick={() => onSend(suggestion)} disabled={sending}>{suggestion}<ArrowUp size={14} /></button>)}</div></div> : <div className="message-list">{messages.map((message) => <article className={`message message--${message.role}`} key={message.id}>
           <div className="message-avatar">{message.role === "assistant" ? <Bot size={17} /> : <UserRound size={17} />}</div>
-          <div className="message-content"><div className="message-byline"><strong>{message.role === "assistant" ? "RIPPLE Assistant" : "You"}</strong><span>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>{message.role === "assistant" && <small>{message.provider === "local" ? "LOCAL RESPONSE" : message.provider === "local-fallback" ? "LOCAL FALLBACK" : "AI PROVIDER"}</small>}</div><p>{message.content}</p>{message.evaluation && <button className={`message-score ${selectedEvaluation?.id === message.evaluation.id ? "selected" : ""}`} onClick={() => onSelectEvaluation(message.evaluation!)} onDoubleClick={() => onOpenEvaluation(message.evaluation!)}><ScoreBadge score={message.evaluation.overall} /><span>Tier {message.evaluation.tier} · {message.evaluation.confidence < 0.7 ? "Uncertain" : "Confident"}</span><span className="inspect-label">Inspect</span></button>}</div>
+          <div className="message-content"><div className="message-byline"><strong>{message.role === "assistant" ? "RIPPLE Assistant" : "You"}</strong><span>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>{message.role === "assistant" && <small>{message.provider === "local" ? "LOCAL RESPONSE" : message.provider === "local-fallback" ? "LOCAL FALLBACK" : "AI PROVIDER"}</small>}</div><div className={`message-markdown ${message.role === "user" ? "message-markdown--user" : ""}`}><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> }}>{message.content}</ReactMarkdown></div>
+            {message.role === "assistant" && ["empty", "unavailable"].includes(message.web_search_status || "") && <p className="web-search-disclosure" role="status">Web search could not verify current information. Treat time-sensitive details as unverified.</p>}
+            {message.role === "assistant" && message.web_search_status === "disabled" && <p className="web-search-disclosure" role="status">Web search is off, so current information was not independently verified.</p>}
+            {message.role === "assistant" && Boolean(message.citations?.length) && <details className="message-citations"><summary><ExternalLink size={13} />Sources ({message.citations!.length})</summary><ol>{message.citations!.map((citation) => <li key={citation.id}><a href={citation.url} target="_blank" rel="noopener noreferrer">{citation.title}</a>{citation.published_date && <small>{citation.published_date}</small>}</li>)}</ol></details>}
+            {message.evaluation && <button className={`message-score ${selectedEvaluation?.id === message.evaluation.id ? "selected" : ""}`} onClick={() => onSelectEvaluation(message.evaluation!)} onDoubleClick={() => onOpenEvaluation(message.evaluation!)}><ScoreBadge score={message.evaluation.overall} /><span>Tier {message.evaluation.tier} · {message.evaluation.confidence < 0.7 ? "Uncertain" : "Confident"}</span><span className="inspect-label">Inspect</span></button>}</div>
         </article>)}
         {sending && <article className="message message--assistant"><div className="message-avatar"><Bot size={17} /></div><div className="message-content"><div className="message-byline"><strong>RIPPLE Assistant</strong><small>EVALUATING</small></div><div className="typing-dots"><i /><i /><i /></div></div></article>}
         <div ref={bottomRef} /></div>}

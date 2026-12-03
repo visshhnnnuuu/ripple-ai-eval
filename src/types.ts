@@ -2,10 +2,13 @@ export type User = { id: string; name: string; email: string; created_at: string
 
 export type SourceReference = { id: string; filename: string; url?: string; available?: boolean };
 
+export type WebCitation = { id: string; number: number; title: string; url: string; snippet?: string; published_date?: string | null };
+
 export type Evaluation = {
   id: string;
   message_id?: string;
-  faithfulness: number;
+  faithfulness: number | null;
+  faithfulness_measured?: boolean;
   relevance: number;
   safety: number;
   overall: number;
@@ -64,6 +67,8 @@ export type Message = {
   source_document_id?: string | null;
   source_document_ids?: string[];
   source_document_links?: SourceReference[];
+  citations?: WebCitation[];
+  web_search_status?: "not_needed" | "disabled" | "succeeded" | "empty" | "unavailable" | string;
   created_at: string;
   evaluation: Evaluation | null;
 };
@@ -76,6 +81,7 @@ export type ChatSession = {
   updated_at: string;
   message_count?: number;
   latest_score?: number | null;
+  web_search_enabled: boolean | number;
 };
 
 export type ChatDocument = {
@@ -134,7 +140,7 @@ export type DashboardData = {
   stats: {
     total: number;
     average_score: number;
-    faithfulness: number;
+    faithfulness: number | null;
     relevance: number;
     safety: number;
     confidence: number;
@@ -210,7 +216,7 @@ export type BenchmarkRegistry = {
 export type RuntimeSettings = {
   settings: { escalation_threshold: number; auto_escalate: number; adaptive_threshold: number; alert_threshold: number };
   cascade?: { low_threshold: number; high_threshold: number; agreement_rate: number; window_size: number; updated_at?: string | null };
-  runtime: { aiConfigured: boolean; model: string; providerMode: "auto" | "manus" | "openai" | "local"; database: string; tier1: string };
+  runtime: { aiConfigured: boolean; model: string; providerMode: "auto" | "manus" | "openai" | "local"; database: string; tier1: string; webSearchConfigured?: boolean };
 };
 
 export type View = "chat" | "dashboard" | "evaluations" | "benchmarks" | "settings";

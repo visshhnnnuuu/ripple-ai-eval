@@ -10,7 +10,7 @@ import "./workspace-enhancements.css";
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(() => !new URLSearchParams(window.location.hash.slice(1)).has("resetToken"));
-  const [theme, setTheme] = useState(() => localStorage.getItem("ripple-theme") || "dark");
+  const [theme, setTheme] = useState(() => localStorage.getItem("ripple-theme") || "light");
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

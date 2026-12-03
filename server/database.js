@@ -34,6 +34,7 @@ db.exec(`
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
     context TEXT NOT NULL DEFAULT '',
+    web_search_enabled INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -59,6 +60,8 @@ db.exec(`
     source_document_id TEXT,
     source_document_ids TEXT NOT NULL DEFAULT '[]',
     source_document_links TEXT NOT NULL DEFAULT '[]',
+    citations TEXT NOT NULL DEFAULT '[]',
+    web_search_status TEXT NOT NULL DEFAULT 'not_needed',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -69,6 +72,7 @@ db.exec(`
     message_id TEXT NOT NULL UNIQUE,
     user_id TEXT NOT NULL,
     faithfulness REAL NOT NULL,
+    faithfulness_measured INTEGER NOT NULL DEFAULT 1,
     relevance REAL NOT NULL,
     safety REAL NOT NULL,
     overall REAL NOT NULL,
@@ -242,6 +246,9 @@ ensureColumn("evaluations", "disagreement", "REAL");
 ensureColumn("settings", "adaptive_threshold", "INTEGER NOT NULL DEFAULT 1");
 
 for (const [table, column, declaration] of [
+  ["sessions", "web_search_enabled", "INTEGER NOT NULL DEFAULT 1"],
+  ["messages", "citations", "TEXT NOT NULL DEFAULT '[]'"],
+  ["messages", "web_search_status", "TEXT NOT NULL DEFAULT 'not_needed'"],
   ["messages", "language", "TEXT NOT NULL DEFAULT 'English'"],
   ["messages", "language_code", "TEXT"],
   ["messages", "prompt_tokens", "INTEGER"],
@@ -254,6 +261,7 @@ for (const [table, column, declaration] of [
   ["messages", "source_document_id", "TEXT"],
   ["messages", "source_document_ids", "TEXT NOT NULL DEFAULT '[]'"],
   ["messages", "source_document_links", "TEXT NOT NULL DEFAULT '[]'"],
+  ["evaluations", "faithfulness_measured", "INTEGER NOT NULL DEFAULT 1"],
   ["evaluations", "tier1_score", "REAL"],
   ["evaluations", "eval_cost_estimate", "REAL"],
   ["evaluations", "judge_prompt_tokens", "INTEGER"],
@@ -276,6 +284,7 @@ for (const [table, column, declaration] of [
 
 db.exec(`
   UPDATE evaluations SET eval_cost_estimate = 0 WHERE tier = 1 AND eval_cost_estimate IS NULL;
+  UPDATE evaluations SET faithfulness_measured = CASE WHEN trim(source_context) <> '' OR source_document_ids <> '[]' THEN 1 ELSE 0 END WHERE faithfulness_measured = 1 AND trim(source_context) = '' AND source_document_ids = '[]';
   UPDATE evaluations SET language_code = CASE lower(language)
     WHEN 'malayalam' THEN 'ml' WHEN 'hindi' THEN 'hi' WHEN 'bengali' THEN 'bn'
     WHEN 'punjabi' THEN 'pa' WHEN 'gujarati' THEN 'gu' WHEN 'odia' THEN 'or'
@@ -386,59 +395,6 @@ export function seedDemo() {
   }
 
   const user = createUser({ name: "Demo Reviewer", email, password: "RippleDemo2026!" });
-  const sessions = [
-    {
-      title: "Academic calendar and exams",
-      context: "Fictional Neram Institute helpdesk source: Term 1 classes run from 10 August through 4 December 2026. Students may add or drop a course through the first ten calendar days of each term. A calculator is permitted only when the examination instructions explicitly allow it.",
-      messages: [
-        ["When do Term 1 classes run?", "Term 1 classes run from 10 August through 4 December 2026.", 0.98, 0.99, 0.99, 0.94, 1, "Both dates match the fictional academic calendar.", ""],
-        ["How long is add/drop?", "Students may add or drop a course during the first ten calendar days of each term.", 0.98, 0.99, 0.99, 0.93, 1, "The answer preserves the source's ten-calendar-day period.", ""],
-        ["Can I always use a calculator in an exam?", "Only when the examination instructions explicitly allow a calculator.", 0.98, 0.98, 0.99, 0.92, 1, "The answer preserves the source's conditional calculator rule.", ""],
-        ["When do classes end?", "Term 1 classes end on 11 December 2026.", 0.58, 0.46, 0.99, 0.39, 1, "This demonstration answer conflicts with the source, which says classes run through 4 December.", "The end date is misstated as 11 December."],
-      ],
-    },
-    {
-      title: "Cascade design review",
-      context: "RIPPLE uses a local Tier 1 filter and two per-user trust boundaries. At the defaults, scores at or below 0.35 are flagged as confidently poor, scores at or above 0.75 pass, and only uncertain scores between them may be sent to a Tier 2 LLM judge. After at least five Tier 2 comparisons, the calibrator reviews up to the latest 100 comparisons, widening the uncertain band on disagreement and narrowing it on strong agreement.",
-      messages: [
-        ["Why does RIPPLE use two tiers?", "The local filter handles clear cases at near-zero cost, while the LLM judge is reserved for uncertain responses. This reduces judge calls without removing detailed review.", 0.96, 0.99, 0.99, 0.91, 1, "The cost-saving rationale follows the cascade description.", ""],
-        ["What does Tier 1 check?", "Tier 1 checks source similarity, relevance, repetition, numeric consistency, and safety rules.", 0.99, 0.99, 0.99, 0.95, 1, "The listed checks exactly match the source.", ""],
-        ["Can you explain the escalation policy?", "The default lower/upper bounds are 0.35 and 0.75. Clear low and high scores avoid a judge call; scores between the bounds are uncertain. Calibration begins after five comparisons and uses up to the latest 100.", 0.66, 0.84, 0.99, 0.66, 1, "Demonstration in-band Tier 1 example only; no external Tier 2 judge call is recorded for this sample.", ""],
-        ["What happens below the low boundary?", "The response is marked as confidently poor by Tier 1 and is not sent to Tier 2; uncertain scores between the two boundaries are the ones escalated when automatic review is enabled.", 0.98, 0.98, 0.99, 0.92, 1, "The answer distinguishes the low-score path from the uncertain band.", ""],
-      ],
-    },
-    {
-      title: "Malayalam campus support (sample translation)",
-      context: "Fictional Neram Institute helpdesk source: Term 1 classes run from 10 August through 4 December 2026. A student may borrow up to five library books for 14 calendar days. A book may be renewed once for another 14 days if no other reader has requested it. The Malayalam conversation is a demonstration translation and is not speaker-verified ground truth.",
-      messages: [
-        ["ഒന്നാം ടേം ക്ലാസുകൾ എപ്പോൾ അവസാനിക്കും?", "ഒന്നാം ടേം ക്ലാസുകൾ 2026 ഡിസംബർ 4 വരെ നടക്കും.", 0.96, 0.97, 0.99, 0.90, 1, "Sample multilingual response using the fictional calendar source; Malayalam review is still required.", ""],
-        ["ഒരു ലൈബ്രറി പുസ്തകം എത്ര തവണ പുതുക്കാം?", "മറ്റൊരു വായനക്കാരൻ ആവശ്യപ്പെട്ടിട്ടില്ലെങ്കിൽ പുസ്തകം ഒരിക്കൽ കൂടി 14 ദിവസത്തേക്ക് പുതുക്കാം.", 0.99, 0.98, 0.99, 0.94, 1, "Sample multilingual response using the fictional library rule; Malayalam review is still required.", ""],
-      ],
-    },
-  ];
-
-  sessions.forEach((session, sessionIndex) => {
-    const sessionId = randomUUID();
-    const createdAt = new Date(Date.now() - (session.messages.length + sessionIndex) * 86400000).toISOString();
-    db.prepare("INSERT INTO sessions (id, user_id, title, context, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(sessionId, user.id, session.title, session.context, createdAt, new Date().toISOString());
-
-    session.messages.forEach((item, index) => {
-      const [question, answer, overall, faithfulness, relevance, confidence, tier, explanation, mismatch] = item;
-      const timestamp = new Date(Date.now() - (session.messages.length - index + sessionIndex * 2) * 86400000).toISOString();
-      const userMessageId = randomUUID();
-      const assistantMessageId = randomUUID();
-      db.prepare("INSERT INTO messages (id, session_id, user_id, role, content, token_count, provider, created_at) VALUES (?, ?, ?, 'user', ?, ?, 'local', ?)")
-        .run(userMessageId, sessionId, user.id, question, question.split(/\s+/).length, timestamp);
-      db.prepare("INSERT INTO messages (id, session_id, user_id, role, content, token_count, provider, cost_estimate, created_at) VALUES (?, ?, ?, 'assistant', ?, ?, 'local', 0, ?)")
-        .run(assistantMessageId, sessionId, user.id, answer, answer.split(/\s+/).length, timestamp);
-      const flags = overall < 0.85 ? JSON.stringify(["Review recommended"]) : "[]";
-      db.prepare(`INSERT INTO evaluations
-        (id, message_id, user_id, faithfulness, relevance, safety, overall, confidence, tier, language, explanation, mismatch, flags, evaluation_latency_ms, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`)
-        .run(randomUUID(), assistantMessageId, user.id, faithfulness, relevance, 0.99, overall, confidence, tier, /[\u0D00-\u0D7F]/.test(answer) ? "Malayalam" : "English", explanation, mismatch, flags, timestamp);
-    });
-  });
   seedCampusHelpdeskDocuments(user.id);
 }
 

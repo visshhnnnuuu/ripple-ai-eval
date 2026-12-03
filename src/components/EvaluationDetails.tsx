@@ -33,12 +33,12 @@ function sourceReferences(evaluation: Evaluation): SourceReference[] {
 }
 
 export default function EvaluationDetails({ evaluation, compact = false }: { evaluation: Evaluation; compact?: boolean }) {
-  const metrics = [
+  const metrics: Array<[string, number | null | undefined]> = [
     ["Faithfulness", evaluation.faithfulness],
     ["Relevance", evaluation.relevance],
     ["Safety", evaluation.safety],
     ["Confidence", evaluation.confidence],
-  ] as const;
+  ];
   const sources = sourceReferences(evaluation);
   const responseProvider = evaluation.response_provider || evaluation.response_attempted_provider;
   return <div className={`evaluation-details ${compact ? "evaluation-details--compact" : ""}`}>
@@ -46,7 +46,7 @@ export default function EvaluationDetails({ evaluation, compact = false }: { eva
       <div className={`score-ring ${evaluation.overall < 0.7 ? "score-ring--bad" : evaluation.overall < 0.85 ? "score-ring--warn" : ""}`} style={{ "--score": `${evaluation.overall * 360}deg` } as React.CSSProperties}><div><strong>{Math.round(evaluation.overall * 100)}</strong><span>TRUST SCORE</span></div></div>
       <div className="evaluation-verdict"><span className={`tier-label ${evaluation.tier === 2 ? "tier-label--two" : ""}`}>TIER {evaluation.tier} · {evaluation.tier === 1 ? "LOCAL FILTER" : "LLM JUDGE"}</span><h3>{evaluation.overall >= 0.85 ? "Response looks reliable" : evaluation.overall >= 0.7 ? "Review recommended" : "Response flagged"}</h3><p>{evaluation.overall >= 0.85 ? "No critical quality signals detected." : "Inspect the evidence before relying on this answer."}</p></div>
     </div>
-    <div className="evaluation-metrics">{metrics.map(([name, value]) => <div key={name}><span>{name}<b>{Math.round(value * 100)}</b></span><div className="metric-track"><i style={{ width: `${value * 100}%` }} /></div></div>)}</div>
+    <div className="evaluation-metrics">{metrics.map(([name, value]) => <div key={name}><span>{name}<b>{value === null || value === undefined ? "Not measured" : Math.round(value * 100)}</b></span><div className="metric-track"><i style={{ width: value === null || value === undefined ? "0%" : `${value * 100}%` }} /></div></div>)}</div>
     <div className="evaluation-meta"><span><Languages size={14} />{evaluation.language}</span><span><Clock3 size={14} />Tier 1 evaluation {evaluation.evaluation_latency_ms === null || evaluation.evaluation_latency_ms === undefined ? "time not recorded" : `${evaluation.evaluation_latency_ms.toLocaleString()} ms`}</span><span><ScanSearch size={14} />{evaluation.flags.length} flags</span></div>
 
     <section className="evaluation-telemetry" aria-label="Model telemetry">

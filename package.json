@@ -6,7 +6,7 @@
   "description": "Self-hosted AI chatbot, evaluation, and observability platform",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n API,WEB -c cyan,blue \"node server/index.js\" \"vite\"",
+    "dev": "concurrently -k -n API,WEB -c cyan,blue \"node server/dev.js\" \"vite\"",
     "dev:api": "node server/index.js",
     "dev:web": "vite",
     "build": "tsc -b && vite build",
@@ -50,8 +50,10 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-hook-form": "^7.70.0",
+    "react-markdown": "^10.1.0",
     "react-router": "^7.6.1",
     "recharts": "^2.15.4",
+    "remark-gfm": "^4.0.1",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
     "zod": "^4.3.5"
