@@ -75,7 +75,7 @@ RESEND_API_KEY=your-resend-key
 DEV_PASSWORD_RESET_LINKS=false
 ```
 
-Also set a unique, randomly generated `JWT_SECRET` and `SEED_DEMO=false`; production startup rejects short/placeholder session secrets and refuses to seed the demo user. Add and verify your sender domain in Resend. Forgot-password responses intentionally do not reveal whether an account exists. If email delivery is not configured, the recovery page explicitly asks the user to contact an administrator instead of implying that a reset message was sent. Reset tokens are stored as hashes, expire after one hour, and work once. For a local test without email, set `DEV_PASSWORD_RESET_LINKS=true` in the untracked `.env`; the API returns an opaque test link for both known and unknown addresses. Never enable this setting in production.
+Also set a unique, randomly generated `RIPPLE_SESSION_SECRET` and `SEED_DEMO=false`; production startup rejects short/placeholder session secrets and refuses to seed the demo user. Add and verify your sender domain in Resend. Forgot-password responses intentionally do not reveal whether an account exists. If email delivery is not configured, the recovery page explicitly asks the user to contact an administrator instead of implying that a reset message was sent. Reset tokens are stored as hashes, expire after one hour, and work once. For a local test without email, set `DEV_PASSWORD_RESET_LINKS=true` in the untracked `.env`; the API returns an opaque test link for both known and unknown addresses. Never enable this setting in production.
 
 ## AI provider and data flow
 
@@ -122,7 +122,7 @@ PORT=5000 npm start
 
 The Express process serves the built website and API together. The included Dockerfile exposes port 3000 and sets `PORT=3000`.
 
-Mount a **persistent disk** at `/app/data` in a container deployment. The SQLite database and private uploaded images reside there; ephemeral container filesystems will lose them on replacement. Configure the environment values above through the hosting provider's server-side settings, and keep `NODE_ENV=production`, `COOKIE_SECURE=true`, a unique `JWT_SECRET`, and `SEED_DEMO=false`. Do not place provider or mail API keys in frontend variables.
+Mount a **persistent disk** at `/app/data` in a container deployment. The SQLite database and private uploaded images reside there; ephemeral container filesystems will lose them on replacement. Configure the environment values above through the hosting provider's server-side settings, and keep `NODE_ENV=production`, `COOKIE_SECURE=true`, a unique `RIPPLE_SESSION_SECRET`, and `SEED_DEMO=false`. Do not place provider or mail API keys in frontend variables.
 
 ## Project structure
 

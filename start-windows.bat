@@ -4,7 +4,7 @@ cd /d "%~dp0"
 echo Starting RIPPLE local workspace...
 if not exist ".env" (
   copy ".env.example" ".env" >nul
-  echo Created .env - review JWT_SECRET before production use.
+  echo Created .env - review RIPPLE_SESSION_SECRET before production use.
 )
 if not exist "node_modules" (
   echo Installing dependencies...

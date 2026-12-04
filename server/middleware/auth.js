@@ -2,10 +2,10 @@ import jwt from "jsonwebtoken";
 import { db } from "../database.js";
 
 function sessionSecret() {
-  const configured = process.env.JWT_SECRET;
+  const configured = process.env.RIPPLE_SESSION_SECRET;
   if (process.env.NODE_ENV === "production") {
     if (!configured || configured.trim().length < 32 || configured.trim() === "replace-this-with-a-long-random-secret") {
-      throw new Error("Set a unique JWT_SECRET of at least 32 characters before starting RIPPLE in production.");
+      throw new Error("Set a unique RIPPLE_SESSION_SECRET of at least 32 characters before starting RIPPLE in production.");
     }
     return configured;
   }
